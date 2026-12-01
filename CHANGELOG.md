@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+- Clarify eligible capture queries and browser-managed login cookies during media lookup. Document how the interactive demo handles visitor input, clipboard actions and theme preferences.
+
 ## [5.3.5] - 2026-11-12
 
 ### Fixed

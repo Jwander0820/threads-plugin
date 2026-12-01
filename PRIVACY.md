@@ -1,6 +1,6 @@
 # Threads Plugin Privacy Policy
 
-Last updated: 2026-11-12
+Last updated: 2026-12-01
 
 Threads Plugin provides user-invoked media download, post-text copy, and clean-link copy features for Threads. The extension has no developer-operated backend, analytics, advertising, or tracking. Processing is performed locally in the user's browser, subject to the user controls and necessary destinations described below.
 
@@ -32,7 +32,7 @@ Two user-requested actions necessarily place data outside the extension's in-tab
 
 - **Download:** Chrome makes an HTTPS request to the selected media's existing approved Threads, Instagram, CDN Instagram, or FBCDN host. That host receives the normal request needed to return the file. Chrome may retain the media URL, filename, and download record, and the downloaded file remains according to the user's Chrome and operating-system settings.
 - **Copy:** the selected post text or clean link is written to the operating-system clipboard. It remains there according to the user's operating system or clipboard-manager settings.
-- **Media lookup:** when the user clicks a download control and the open page does not hold that post's media address, the tab re-requests that post's own Threads page (the same page the browser loads when the post is opened, on the same origin, at most once per post per 30 seconds, never on sensitive routes) and reads the media address from it locally. Threads receives an ordinary page request for a post the user is already viewing; nothing is sent to the developer or any other party.
+- **Media lookup:** when the user clicks a download control and the open page does not hold that post's media address, the tab re-requests that post's own Threads page (the same page the browser loads when the post is opened, on the same origin, at most once per post per 30 seconds, never on sensitive routes) and reads the media address from it locally. Threads receives an ordinary page request for a post the user is already viewing; nothing is sent to the developer or any other party. The browser may include existing Threads login cookies with this same-origin request. The extension does not read their values.
 
 No other transfer is performed by the extension. Raw GraphQL response bodies remain in the page context and are not sent through `chrome.runtime` messaging.
 
@@ -52,11 +52,15 @@ Disabling advanced capture or revoking all consent also makes the service worker
 
 ## Security limits
 
-Download URLs must use HTTPS without embedded credentials or unexpected ports, use approved Threads/Instagram/CDN hosts and media file extensions, and pass validation again in the service worker. Capture is limited by exact operation, route, schema, record-count, payload-size, media-URL, and replay checks. The extension executes only packaged code and does not use remotely hosted JavaScript.
+Download URLs must use HTTPS without embedded credentials or unexpected ports, use approved Threads/Instagram/CDN hosts and media file extensions, and pass validation again in the service worker. Capture accepts explicitly listed operation names or names matching permitted post-query families. Account, messaging and insights queries are excluded. Route, schema, record-count, payload-size, media-URL and replay checks also apply. The extension executes only packaged code and does not use remotely hosted JavaScript.
 
 ## Chrome Web Store Limited Use
 
 Threads Plugin's use and handling of information received from Chrome extension APIs and supported Threads pages adheres to the [Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq/), including the Limited Use requirements. Information is used only to provide or improve the extension's disclosed single purpose, is not transferred except as necessary to provide that purpose or as otherwise permitted by the policy, is not used for personalized advertising, and is not made available for human reading.
+
+## Interactive demo website
+
+Demo replies and text pasted into the comparison field are processed in the page. The demo does not upload these entries or publish them to Threads. Copying a demo reply writes its full text, including concealed spoilers, to the operating-system clipboard. The comparison field receives only text the visitor enters or pastes. The site stores the chosen color theme in local storage. Confirming a demo download saves the sample image served by the site. A visit or image request exposes normal connection information, such as the IP address, to the hosting provider.
 
 ## Contact and changes
 

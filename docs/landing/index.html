@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="在示範貼文試用 Threads Plugin：下載圖片、複製內文與乾淨連結。">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="store-assets/icon-128.png">
+  <title>Threads Plugin｜貼文保存工具</title>
+  <link rel="stylesheet" href="landing.css">
+  <script defer src="landing.js"></script>
+</head>
+<body id="top">
+  <header class="wrap bar">
+    <a class="brand" href="#top"><img src="store-assets/icon-128.png" width="32" height="32" alt="">Threads Plugin</a>
+    <nav aria-label="主選單">
+      <a class="repo" href="https://github.com/Jwander0820/threads-plugin" aria-label="Threads Plugin 的 GitHub 專案"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>GitHub</a>
+      <button id="theme" type="button" aria-label="深色模式" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="moon" d="M20 14a8.6 8.6 0 0 1-10-10 8.6 8.6 0 1 0 10 10Z"/><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g></svg></button>
+    </nav>
+  </header>
+  <main>
+    <section class="wrap hero" aria-labelledby="headline">
+      <div class="lead">
+        <p class="kicker">電腦版 Chrome 擴充功能</p>
+        <h1 id="headline"><span>補上 Threads</span><span>少掉的三個鍵。</span></h1>
+        <p class="intro">分享貼文，用不含追蹤碼的乾淨連結。想留一份？複製完整內文，或下載圖片與影片。</p>
+        <a class="install" href="https://chromewebstore.google.com/detail/threads-plugin-clean-link/ebgjgcallolfhondokaipglckandpkhc">前往 Chrome 商店 <span aria-hidden="true">↗</span></a>
+        <p class="mobile-hint">手機可試玩下方展示，安裝請使用電腦版 Chrome。</p>
+      </div>
+      <div class="stage" id="demo">
+        <p class="caption">互動示範 · 試試貼文旁的工具</p>
+        <article class="post" aria-label="示範貼文詳情頁">
+          <div class="thread-title">串文</div>
+          <header class="byline"><span class="avatar" aria-hidden="true">🐈</span><strong>cat.on.leave</strong><small>2 小時</small></header>
+          <p id="post-text">景點還沒逛完，先被橘貓的瑜伽姿勢耽誤十分鐘。</p>
+          <div class="post-media">
+            <img class="photo" src="store-assets/post_img.jpg" width="1440" height="1440" alt="橘貓坐在落葉間，伸直後腿，低頭理毛。">
+            <button type="button" id="download" aria-label="下載這張圖片" title="下載這張圖片" ><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v12M8 12l4 4 4-4M4 20h16"/></svg></button>
+          </div>
+          <div class="actions" role="group" aria-label="貼文操作">
+            <button type="button" id="like" aria-label="喜歡" title="喜歡" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20.8 4.9a5.5 5.5 0 0 0-7.8 0L12 6l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.3a5.5 5.5 0 0 0 0-7.8Z"/></svg></button>
+            <button type="button" id="reply" aria-label="留言" title="留言" aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 16.5 21 21l-4.7-1.2A9 9 0 1 1 20 16.5Z"/></svg></button>
+            <button type="button" id="repost" aria-label="轉發" title="轉發" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4v5h5M3.5 9a9 9 0 0 1 16.8-1M21 20v-5h-5m4.5 0a9 9 0 0 1-16.8 1"/></svg></button>
+            <button type="button" id="share" aria-label="分享" title="分享" aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 3 3 10.5l7.3 2.7L14 21l7-18Zm-10.7 10.2L21 3"/></svg></button>
+            <button type="button" id="copy-link" aria-label="複製乾淨連結" title="複製乾淨連結" ><img src="store-assets/clean-link.svg" alt=""></button>
+            <button type="button" id="copy-text" aria-label="複製貼文內文" title="複製貼文內文" ><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h8"/></svg></button>
+            <button type="button" id="picker" aria-label="開啟媒體下載器" title="開啟媒體下載器" aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v12M8 12l4 4 4-4M4 20h16"/></svg></button>
+          </div>
+          <div class="tool-legend"><span>外掛工具</span></div>
+          <div id="replies"><div class="reply-row" data-avatar="🐶"><strong>shiba.on.patrol</strong><p>這站長我遇過，上次被收的過路費是 <span class="spoiler" role="button" tabindex="0" aria-label="顯示劇透">半包小魚乾</span></p></div></div>
+        </article>
+        <p class="feedback" role="status">試試按愛心、回覆，或使用右側三個外掛工具。</p>
+        <div id="reply-menu" popover aria-label="留言選項"><button type="button" id="delete-reply">刪除<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg></button></div>
+        <textarea hidden readonly aria-label="可手動複製的示範內容" id="manual"></textarea>
+        <dialog id="reply-dialog" aria-labelledby="reply-title"><form id="reply-form">
+<header class="compose-head"><button type="button" data-close>取消</button><h2 id="reply-title">回覆</h2><span aria-hidden="true" class="compose-more">···</span></header>
+<div class="compose-stream"><div class="source-line"><i class="face"></i><section><b id="source-user"></b> <small id="source-time"></small><small id="source-parent"></small><p id="source-text"></p></section></div>
+<div class="writer-line"><i class="face" aria-hidden="true">🐟</i><section><b>你</b> <small>〉 社群或主題</small><div class="draft-field"><div class="draft-marks" aria-hidden="true"></div><textarea id="reply-body" aria-describedby="spoiler-hint" aria-label="回覆內容" maxlength="500" rows="1" required></textarea></div><div class="spoiler-control"><small id="spoiler-hint">選取文字即可標示劇透</small><button type="button" id="mark-spoiler" hidden>標示劇透</button></div><div class="compose-tools" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18" rx="4"/><path d="m3 17 5-5 4 3 4-5 5 3"/></svg><svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18" rx="4"/><text x="4" y="15" stroke="none" fill="currentColor" font-size="9">GIF</text></svg><svg viewBox="0 0 24 24"><path d="M12 21C-5 9 5-2 12 7c7-9 17 2 0 14Z"/></svg><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M7 13q5 7 10 0M8 9h1m6 0h1"/></svg><svg viewBox="0 0 24 24"><path d="M3 4h12l6 6v10H3ZM14 4v7h7"/></svg><svg viewBox="0 0 24 24"><path d="M3 5h9v3H3zm0 6h17v3H3zm0 6h13v3H3z"/></svg><svg viewBox="0 0 24 24"><path d="M20 16l1 5-5-2a9 9 0 1 1 4-3Z"/><path d="M8 10v3m5-3v3"/></svg><svg viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="3"/><path d="M8 8h8m-8 4h8m-8 4h5"/></svg><svg viewBox="0 0 24 24"><path d="M12 22S4 14 4 9a8 8 0 0 1 16 0c0 5-8 13-8 13Z"/><circle cx="12" cy="9" r="2"/></svg><svg viewBox="0 0 24 24"><path d="M9 17V5l11-3v13M9 9l11-3"/><ellipse cx="6" cy="18" rx="3" ry="2"/><ellipse cx="17" cy="16" rx="3" ry="2"/></svg></div></section></div>
+<small class="extra-thread">新增到串文</small></div><footer class="compose-foot"><small>⚙ 貼文選項</small><button type="submit" disabled>發佈</button></footer></form></dialog>
+        <dialog id="share-dialog" aria-labelledby="share-title">
+          <header class="sheet-head"><button data-close>取消</button><h2 id="share-title">收件人</h2></header>
+          <div class="recipient-body">
+            <label class="recipient-search"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 16l5 5M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0"/></svg><input type="search" id="search-people" placeholder="搜尋 Threads 個人檔案" aria-label="搜尋示範收件人"></label>
+            <div class="recipients">
+              <button class="person"><span aria-hidden="true">🐶</span><b>shiba.on.patrol</b><small>巡邏路過的柴柴</small></button>
+              <button class="person"><span aria-hidden="true">🐈</span><b>cat.on.leave</b><small>今天也請貓假</small></button>
+              <button class="person"><span aria-hidden="true">🐟</span><b>fish.in.hiding</b><small>小魚乾先躲一下</small></button>
+            </div>
+            <p id="share-note" role="status"></p>
+          </div>
+          <div class="sheet-tools">
+            <button data-copy="clean"><i><img src="store-assets/clean-link.svg" alt=""></i>原始連結</button>
+            <button data-copy="share"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14l4-4m-6 3-2 2a3 3 0 0 0 4 4l4-4m-4-6 4-4a3 3 0 0 1 5 5l-2 2"/></svg></i>複製連結</button>
+            <button data-joke="隔壁棚的親戚已準備好傳早安圖。本次分享只在這裡演出。"><i class="facebook" aria-hidden="true">f</i>Facebook</button>
+            <button data-joke="橘貓已擺好姿勢，等待截圖。本次只預演複製為圖像。"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM3 15l5-5 4 4 3-3 6 5"/></svg></i>複製為圖像</button>
+            <button data-joke="工程師探頭：這隻貓可以嵌進我的部落格嗎？本次只預演內嵌。"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2c-6 6-6 14 0 20 6-6 6-14 0-20"/></svg></i>內嵌程式碼</button>
+          </div>
+        </dialog>
+        <dialog id="download-confirm" aria-labelledby="download-title" aria-describedby="download-message">
+          <h2 id="download-title">想帶走這張照片？</h2>
+          <p id="download-message"></p>
+          <div class="dialog-actions"><button type="button" data-close autofocus>體驗到這裡</button><a id="confirm-photo">好啦，下載這張</a></div>
+        </dialog>
+        <dialog id="picker-dialog" aria-labelledby="picker-title">
+          <header class="picker-head">
+            <h2 id="picker-title">Threads 媒體下載器</h2>
+            <p>貼文 ID: <span id="picker-post-id"></span></p>
+            <button data-close aria-label="關閉下載器" title="關閉">×</button>
+          </header>
+          <div class="picker-actions">
+            <button id="save-selected">下載已選取的資源</button>
+            <button id="save-all">下載所有資源</button>
+            <button id="retry" disabled>只重試失敗項目</button>
+          </div>
+          <p class="picker-summary" role="status"></p>
+          <label class="select-all"><input id="all-media" type="checkbox">全選</label>
+          <div class="media-item">
+            <label class="pick-cell"><input id="selected-media" type="checkbox" aria-label="選取相片 1"></label>
+            <div class="pick-preview"><img alt="" id="thumbnail"><span>- 相片 1 -</span><small id="item-status"></small></div>
+            <a id="open-photo" target="_blank" rel="noopener" aria-label="在新分頁開啟相片 1" title="開啟原圖">↗</a>
+          </div>
+        </dialog>
+      </div>
+      <div class="paste-test"><h2><label for="paste-test">剛剛複製了什麼？</label></h2><p>從貼文複製一段文字或連結，再貼到這裡比對。</p>
+        <div class="paste-pad"><textarea id="paste-test" rows="3" placeholder="在這裡貼上內容…" spellcheck="false" aria-describedby="paste-result"></textarea><div class="pad-foot"><span class="keys"><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>V</kbd></span><span class="touch-tip">長按輸入框即可貼上</span><button type="button" id="clear-paste" disabled>清空</button></div></div>
+        <p id="paste-result" role="status" aria-live="polite"></p>
+      </div>
+    </section>
+    <section class="guide" id="features" aria-labelledby="features-title"><div class="wrap">
+      <header class="guide-head"><h2 id="features-title">三個工具，就在貼文旁邊。</h2><p>從貼文工具列複製文字與連結，或開啟下載器選取要保存的媒體。</p></header>
+      <div class="tool-key">
+        <div><i class="tool-icon"><img src="store-assets/clean-link.svg" alt=""></i><p><strong>取得原始連結</strong><span>一鍵複製貼文或留言的原始連結，分享時不帶追蹤碼。</span></p>
+          <p class="specimen" aria-label="連結範例"><code class="before">threads.com/share/Me0wT0ll</code><code class="after">threads.com/@cat.on.leave/post/THrEaDsp1U9iN</code></p></div>
+        <div><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h8"/></svg><p><strong>複製貼文內文</strong><span>點文字圖示即可複製整篇貼文或單則留言，包含標示為劇透的文字。貼進測試區，即可比對剛才選到的內容。</span></p>
+          <p class="specimen" aria-label="內文範例"><q>景點還沒逛完，先被橘貓的瑜伽姿勢耽誤十分鐘。</q></p></div>
+        <div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12M8 12l4 4 4-4M4 20h16"/></svg><p><strong>下載圖片與影片</strong><span>想保存單張圖片，點圖片左上角的箭頭。遇到輪播貼文，從工具列開啟媒體下載器，逐項勾選想留下的圖片或影片，也可以一次全選。</span></p>
+          <p class="specimen" aria-label="下載範例"><span class="file"><b id="demo-filename">作者_當地時間_貼文代碼_photo_01.jpg</b></span></p></div>
+      </div>
+    </div></section>
+    <section class="wrap privacy" id="privacy" aria-labelledby="privacy-title"><h2 id="privacy-title">在你的瀏覽器裡處理。</h2><div><p>首次使用會先徵求同意。你可以個別開關工具，進階媒體擷取則需要另外啟用。</p><a class="text-link" href="https://raw.githubusercontent.com/Jwander0820/threads-plugin/refs/heads/main/PRIVACY.md">閱讀隱私政策 ↗</a></div></section>
+  </main>
+  <footer class="wrap foot">
+    <p>Threads Plugin 是獨立的開源專案，與 Meta、Instagram 或 Threads 無隸屬、背書或贊助關係。</p>
+    <nav aria-label="頁尾連結"><a href="https://github.com/Jwander0820/threads-plugin">GitHub</a><a href="https://chromewebstore.google.com/detail/threads-plugin-clean-link/ebgjgcallolfhondokaipglckandpkhc">Chrome 商店</a></nav>
+  </footer>
+</body>
+</html>

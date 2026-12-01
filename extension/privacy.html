@@ -9,7 +9,7 @@
 <body>
   <main>
     <header>
-      <p class="eyebrow">PRIVACY · 2026-11-12</p>
+      <p class="eyebrow">PRIVACY · 2026-12-01</p>
       <h1 data-i18n="privacyHeading">隱私權政策</h1>
       <p data-i18n="privacyIntro">Threads Plugin 在你的瀏覽器內提供由使用者主動操作的 Threads 媒體下載、貼文文字與乾淨連結複製功能。擴充功能沒有開發者後端、analytics、廣告或追蹤。</p>
     </header>
@@ -22,7 +22,7 @@
     <section>
       <h2 data-i18n="privacyUseHeading">資料使用與分享</h2>
       <p data-i18n="privacyUseP1">資料只用於擴充功能的單一目的：你主動要求的 Threads 貼文媒體下載、貼文文字或乾淨連結複製，以及本機媒體排序、貼文／路由隔離、UI 顯示、同意與安全限制。Threads Plugin 不出售資料，不用於廣告、profiling、信用或貸款判定，也不讓開發者或其他人員讀取。</p>
-      <p data-i18n="privacyUseP2">擴充功能不把頁面內容或媒體記錄送給開發者或無關的 analytics、廣告、追蹤服務。下載時，Chrome 會向所選媒體原有且已核准的 Threads／Instagram／CDN Instagram／FBCDN host 發出必要的 HTTPS 請求；該 host 會收到傳回檔案所需的一般請求。當你按下下載控制項、而目前頁面沒有該貼文的媒體位址時，分頁會重新請求該貼文自己的 Threads 頁面（與開啟該貼文時相同的頁面與來源，每則貼文 30 秒內最多一次，敏感路徑不會發出），並在本機讀出媒體位址；Threads 只會收到一次你正在瀏覽之貼文的一般頁面請求。除此之外沒有外部傳輸。</p>
+      <p data-i18n="privacyUseP2">擴充功能不把頁面內容或媒體記錄送給開發者或無關的 analytics、廣告、追蹤服務。下載時，Chrome 會向所選媒體原有且已核准的 Threads／Instagram／CDN Instagram／FBCDN host 發出必要的 HTTPS 請求；該 host 會收到傳回檔案所需的一般請求。當你按下下載控制項、而目前頁面沒有該貼文的媒體位址時，分頁會重新請求該貼文自己的 Threads 頁面（與開啟該貼文時相同的頁面與來源，每則貼文 30 秒內最多一次，敏感路徑不會發出），並在本機讀出媒體位址；Threads 只會收到一次你正在瀏覽之貼文的一般頁面請求。瀏覽器可能在這次同來源請求中附上既有的 Threads 登入 Cookie。擴充功能不會讀取 Cookie 的值。除此之外沒有外部傳輸。</p>
     </section>
     <section>
       <h2 data-i18n="privacyRetentionHeading">儲存與保留</h2>
@@ -38,7 +38,7 @@
     </section>
     <section>
       <h2 data-i18n="privacySecurityHeading">敏感路徑與安全限制</h2>
-      <p data-i18n="privacySecurityP1">媒體下載 URL 只允許 HTTPS、無帳密、無非預期連接埠、核准的 Threads／Instagram／CDN host 與明確媒體副檔名，並由 service worker 再次驗證。擷取另受 operation 類別、路由、schema、記錄數、payload 大小、媒體 URL 與 replay 檢查限制。擴充功能只執行 packaged code，不使用遠端 JavaScript。</p>
+      <p data-i18n="privacySecurityP1">媒體下載 URL 只允許 HTTPS、無帳密、無非預期連接埠、核准的 Threads／Instagram／CDN host 與明確媒體副檔名，並由 service worker 再次驗證。進階擷取僅接受明列的查詢名稱或符合允許類別的查詢，排除帳號、訊息與洞察報告類查詢，並檢查路由、資料結構、記錄數、資料大小與媒體網址，以及是否重複傳送。擴充功能只執行 packaged code，不使用遠端 JavaScript。</p>
     </section>
     <section>
       <h2 data-i18n="privacyLimitedUseHeading">Chrome Web Store Limited Use</h2>
