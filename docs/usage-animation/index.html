@@ -1,0 +1,498 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Threads Plugin 使用方法動畫</title>
+<!--
+  使用方法動畫的原始畫面。畫面完全由時間 t 決定（render(t)），
+  因此 scripts/build-usage-animation.mjs 可以逐格擷取並輸出 MP4 / GIF。
+  網址參數：?lang=en 英文版、?t=秒數 停在指定時間、?record 錄製模式（不縮放、不自動播放）。
+-->
+<style>
+:root {
+  --paper: #faf8f5; --surface: #fff; --ink: #252330; --muted: #625e68; --rule: #dcd6d7;
+  --accent: #a9391a; --signal: #c4441a; --sea: #535470; --sea-edge: #3d3e58; --on-sea: #f1effa;
+  --pk-text: #0f0f10; --pk-muted: #6b6b70; --pk-surface: #f4f4f5; --pk-tile: #ececee;
+  --pk-border: rgb(0 0 0 / 8%); --pk-border-strong: rgb(0 0 0 / 16%); --pk-accent: #0a84ff; --pk-success: #1a7f37;
+  --font: "Microsoft JhengHei", "PingFang TC", "Segoe UI", system-ui, sans-serif;
+  --code: Consolas, "Cascadia Mono", ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #e9e5e1; overflow: hidden; }
+body { display: grid; place-items: center; font-family: var(--font); color: var(--ink); }
+body.record { display: block; background: var(--paper); }
+#canvas { position: relative; width: 1280px; height: 720px; flex: none; overflow: hidden; background: var(--paper); transform-origin: center; }
+body.record #canvas { transform: none !important; }
+
+/* 左側：品牌、標題與三個步驟 */
+.rail { position: absolute; left: 56px; top: 52px; width: 362px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 19px; }
+.brand img { width: 30px; height: 30px; }
+h1 { margin: 34px 0 30px; font-size: 34px; line-height: 1.3; letter-spacing: -.03em; font-weight: 700; }
+h1 span { display: block; }
+html[lang=en] h1 { font-size: 32px; letter-spacing: -.02em; }
+.steps { list-style: none; margin: 0; padding: 0; }
+.step { position: relative; display: grid; grid-template-columns: 34px 1fr; column-gap: 16px; padding: 14px 0 14px; border-top: 1px solid var(--rule); color: var(--muted); }
+.step:last-child { border-bottom: 1px solid var(--rule); }
+.num { grid-row: span 3; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; border: 1.5px solid var(--rule); font-weight: 700; font-size: 15px; font-variant-numeric: tabular-nums; background: var(--paper); }
+.step b { display: block; font-size: 18px; line-height: 34px; color: var(--ink); opacity: .55; }
+.step p { margin: 0; font-size: 14px; line-height: 1.6; }
+.step .bar { position: absolute; left: 0; bottom: -1px; height: 2px; width: 0; background: var(--signal); }
+.step.on .num { background: var(--signal); border-color: var(--signal); color: #fff; }
+.step.on b { opacity: 1; }
+.step.on p { color: var(--ink); }
+.result { grid-column: 2; height: 0; overflow: hidden; }
+.result-inner { padding-top: 12px; }
+.slip { padding: 10px 12px 11px; border-radius: 12px; background: var(--surface); box-shadow: 0 0 0 1px var(--rule), 0 10px 22px -18px #3d3e5880; }
+.slip small { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; margin-bottom: 6px; }
+.slip small svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.url { font-family: var(--code); font-size: 12.5px; line-height: 1.55; color: var(--ink); white-space: nowrap; }
+.url .track { position: relative; display: inline-block; vertical-align: bottom; overflow: hidden; color: var(--signal); }
+.url .track i { position: absolute; left: 0; top: 52%; height: 1.5px; width: 0; background: currentColor; }
+.clean-note { display: flex; align-items: center; gap: 6px; margin-top: 7px; color: #137453; font-size: 12.5px; font-weight: 600; opacity: 0; }
+.clean-note svg, .file svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.quote { margin: 0; font-size: 14px; line-height: 1.6; }
+.files { display: grid; }
+.file { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; height: 0; overflow: hidden; font-family: var(--code); font-size: 12px; opacity: 0; }
+.file span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file em { position: relative; width: 38px; height: 4px; border-radius: 2px; background: var(--rule); overflow: hidden; }
+.file em::after { content: ''; position: absolute; inset: 0; width: var(--p, 0%); background: var(--signal); }
+.file svg { color: #137453; display: none; }
+.file.done em { display: none; }
+.file.done svg { display: block; }
+
+/* 右側：暮藍展示框與示範貼文 */
+.stage { position: absolute; left: 452px; top: 36px; width: 780px; height: 648px; border-radius: 44px; background: var(--sea);
+  box-shadow: inset 0 0 0 9px var(--sea-edge), inset 0 0 0 10px #ffffff12, 0 40px 70px -40px #3d3e5899; overflow: hidden; }
+.post { position: absolute; left: 50%; top: 48px; width: 540px; margin-left: -270px; padding: 18px 18px 0; background: var(--surface); border-radius: 20px; box-shadow: 0 22px 40px -22px #000a; overflow: hidden; }
+.thread-title { margin: -18px -18px 14px; padding: 11px; border-bottom: 1px solid #e7e7e7; text-align: center; font-weight: 700; font-size: 15px; }
+.byline { display: flex; align-items: center; gap: 10px; }
+.avatar { display: grid; place-items: center; width: 35px; height: 35px; border-radius: 50%; background: #515774; font-size: 18px; }
+.byline strong { font-size: 15px; }
+.byline small { display: block; color: #686868; font-size: 12px; }
+.text { position: relative; margin: 0; padding: 10px 0 12px; font-size: 15px; line-height: 1.6; }
+.text mark { color: inherit; background: linear-gradient(#ffd9c7, #ffd9c7) no-repeat 0 60% / 0% 78%; border-radius: 3px; }
+.carousel { position: relative; display: flex; gap: 6px; height: 292px; }
+.tile { position: relative; flex: none; height: 100%; border-radius: 8px; overflow: hidden; background: #ddd; }
+.tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.tile.a { width: 292px; }
+.tile.b { width: 234px; }
+.tile.b img { object-position: 30% 70%; transform: scale(1.6); transform-origin: 30% 70%; }
+.save { position: absolute; left: 10px; top: 10px; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: #202020de; color: #fff; opacity: 0; }
+.save svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.dots { display: flex; justify-content: center; gap: 5px; padding-top: 8px; }
+.dots i { width: 6px; height: 6px; border-radius: 50%; background: #d4d4d4; }
+.dots i:first-child { background: #333; }
+.actions { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); padding-block: 4px; }
+.actions span { position: relative; display: grid; place-items: center; height: 44px; border-radius: 10px; color: #171717; }
+.actions svg, .actions img { width: 21px; height: 21px; }
+.actions svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.legend { display: grid; grid-template-columns: 4fr 3fr; padding-bottom: 10px; }
+.legend span { grid-column: 2; border-top: 1px solid var(--rule); padding-top: 3px; text-align: center; color: var(--muted); font-size: 11px; }
+.tip { position: absolute; z-index: 5; padding: 5px 9px; border-radius: 7px; background: #171717; color: #fff; font-size: 12px; white-space: nowrap; opacity: 0; pointer-events: none; }
+
+/* 擴充功能的提示訊息（與 threads-runtime.js 的 toast 相同樣式） */
+.toast { position: absolute; right: 30px; bottom: 30px; z-index: 30; max-width: 420px; padding: 10px 12px; border-radius: 10px; color: #fff; background: rgba(24, 24, 26, .95);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .28); font-family: system-ui, "Segoe UI", var(--font); font-size: 13px; line-height: 1.35; opacity: 0; overflow-wrap: anywhere; }
+
+/* 下載面板（與擴充功能實際介面同一套版面） */
+.scrim { position: absolute; inset: 0; z-index: 10; background: rgb(15 15 16 / 50%); opacity: 0; }
+.picker { position: absolute; z-index: 11; left: 50%; top: 92px; width: 640px; margin-left: -320px; border-radius: 20px; background: #fff; color: var(--pk-text);
+  box-shadow: 0 24px 80px rgb(0 0 0 / 22%), 0 2px 8px rgb(0 0 0 / 8%); font-size: 14px; line-height: 1.4; opacity: 0; }
+.pk-head { display: grid; grid-template-columns: 36px 1fr 36px; align-items: center; gap: 12px; padding: 14px 16px; }
+.pk-head h2 { grid-column: 2; margin: 0; text-align: center; font-size: 18px; }
+.pk-close { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 999px; background: var(--pk-surface); }
+.pk-close svg, .pk-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.pk-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 22px 12px; border-block: 1px solid var(--pk-border); }
+.pk-all { display: inline-flex; align-items: center; gap: 10px; min-height: 38px; font-size: 15px; font-weight: 600; }
+.pk-count { padding: 2px 8px; border-radius: 999px; background: var(--pk-surface); color: var(--pk-muted); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.box { width: 20px; height: 20px; display: grid; place-items: center; border-radius: 4px; border: 1.5px solid #767676; background: #fff; color: #fff; }
+.box svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
+.box.on { background: var(--pk-accent); border-color: var(--pk-accent); }
+.box.on svg { opacity: 1; }
+.pk-actions { display: flex; gap: 8px; }
+.pk-btn { display: inline-flex; align-items: center; min-height: 38px; padding: 0 16px; border: 1px solid var(--pk-border-strong); border-radius: 10px; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.pk-btn.primary { background: var(--pk-text); border-color: var(--pk-text); color: #fff; }
+.pk-summary { margin: 0; padding: 10px 22px 0; color: var(--pk-muted); font-size: 12.5px; opacity: 0; }
+.pk-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; padding: 14px 22px 22px; }
+.m { display: flex; flex-direction: column; gap: 8px; }
+.m-thumb { position: relative; aspect-ratio: 1; border-radius: 14px; overflow: hidden; background: var(--pk-tile); box-shadow: inset 0 0 0 1px var(--pk-border); }
+.m-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.m:nth-child(2) img { transform: scale(1.6); transform-origin: 30% 70%; }
+.m:nth-child(3) img { transform: scale(2); transform-origin: 42% 80%; }
+.m:nth-child(4) img { transform: scale(1.35) scaleX(-1); transform-origin: 50% 40%; }
+.m.on .m-thumb { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--pk-accent); }
+.pick { position: absolute; left: 8px; top: 8px; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; background: rgb(0 0 0 / 55%); box-shadow: 0 0 0 1px rgb(255 255 255 / 22%); }
+.pick .box { border-color: #fff; background: transparent; }
+.m.on .pick .box { background: var(--pk-accent); border-color: var(--pk-accent); }
+.m.on .pick .box svg { opacity: 1; }
+.play { position: absolute; right: 8px; bottom: 8px; display: flex; align-items: center; gap: 4px; padding: 2px 7px 2px 5px; border-radius: 999px; background: rgb(0 0 0 / 62%); color: #fff; font-size: 11px; font-weight: 600; }
+.play svg { width: 10px; height: 10px; fill: currentColor; }
+.m-meta { display: flex; flex-direction: column; gap: 2px; padding: 0 2px; }
+.m-label { font-size: 13px; font-weight: 600; }
+.m-status { display: flex; align-items: center; gap: 6px; color: var(--pk-success); font-size: 12px; opacity: 0; }
+.m-status::before { content: ''; width: 7px; height: 7px; border-radius: 999px; background: currentColor; }
+
+/* 游標與點擊波紋 */
+.cursor { position: absolute; z-index: 50; left: 0; top: 0; width: 26px; height: 26px; transform-origin: 3px 2px; filter: drop-shadow(0 2px 3px rgb(0 0 0 / 35%)); }
+.ripple { position: absolute; z-index: 49; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; border: 2.5px solid var(--signal); opacity: 0; }
+
+/* 直式版面（?layout=vertical，720×1280，輸出 1080×1920 供社群分享）：標題在上、貼文在中、步驟在下。 */
+html.vertical #canvas { width: 720px; height: 1280px; }
+html.vertical .rail { left: 48px; right: 48px; top: 48px; bottom: 40px; width: auto; }
+html.vertical h1 { margin: 22px 0 0; font-size: 34px; }
+html.vertical h1 span { display: inline; }
+html.vertical[lang=en] h1 { font-size: 31px; }
+html.vertical[lang=en] h1 span + span::before { content: ' '; }
+html.vertical .steps { position: absolute; left: 0; right: 0; top: 790px; }
+html.vertical .step { padding: 12px 0; }
+html.vertical .step:not(.on) p { display: none; }
+html.vertical .stage { left: 32px; top: 168px; width: 656px; height: 652px; border-radius: 40px; }
+html.vertical .post { top: 44px; }
+html.vertical .picker { width: 600px; margin-left: -300px; top: 110px; }
+html.vertical .pk-grid { gap: 12px; padding: 14px 18px 20px; }
+html.vertical .pk-bar { padding-inline: 18px; }
+html.vertical .pk-summary { padding-inline: 18px; }
+</style>
+</head>
+<body>
+<div id="canvas">
+  <section class="rail">
+    <div class="brand"><img src="../landing/store-assets/icon-128.png" alt="">Threads Plugin</div>
+    <h1 data-i18n="title"></h1>
+    <ol class="steps">
+      <li class="step" id="s1"><span class="num">1</span><b data-i18n="s1"></b><p data-i18n="s1d"></p>
+        <div class="result"><div class="result-inner"><div class="slip">
+          <small><svg viewBox="0 0 24 24"><rect x="8" y="3" width="8" height="4" rx="1"/><path d="M8 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/></svg><span data-i18n="clipboard"></span></small>
+          <div class="url">threads.com/@cat.on.leave/<br>post/THrEaDsp1U9iN<span class="track" id="track">?xmt=AQGz8Rk3&amp;slof=1<i></i></span></div>
+          <div class="clean-note" id="clean-note"><svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg><span data-i18n="cleaned"></span></div>
+        </div></div></div>
+        <span class="bar"></span></li>
+      <li class="step" id="s2"><span class="num">2</span><b data-i18n="s2"></b><p data-i18n="s2d"></p>
+        <div class="result"><div class="result-inner"><div class="slip">
+          <small><svg viewBox="0 0 24 24"><rect x="8" y="3" width="8" height="4" rx="1"/><path d="M8 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/></svg><span data-i18n="clipboard"></span></small>
+          <p class="quote" data-i18n="postText"></p>
+        </div></div></div>
+        <span class="bar"></span></li>
+      <li class="step" id="s3"><span class="num">3</span><b data-i18n="s3"></b><p data-i18n="s3d"></p>
+        <div class="result"><div class="result-inner"><div class="slip">
+          <small><svg viewBox="0 0 24 24"><path d="M12 4v12M8 12l4 4 4-4M4 20h16"/></svg><span data-i18n="downloads"></span></small>
+          <div class="files" id="files"></div>
+        </div></div></div>
+        <span class="bar"></span></li>
+    </ol>
+  </section>
+
+  <section class="stage" id="stage">
+    <article class="post">
+      <div class="thread-title" data-i18n="thread"></div>
+      <header class="byline"><span class="avatar">🐈</span><div><strong>cat.on.leave</strong><small data-i18n="ago"></small></div></header>
+      <p class="text"><mark id="mark" data-i18n="postText"></mark></p>
+      <div class="carousel" id="carousel">
+        <div class="tile a"><img src="../landing/store-assets/post_img.webp" alt=""><span class="save" id="save"><svg viewBox="0 0 24 24"><path d="M12 4v12M8 12l4 4 4-4M4 20h16"/></svg></span></div>
+        <div class="tile b"><img src="../landing/store-assets/post_img.webp" alt=""></div>
+      </div>
+      <div class="dots"><i></i><i></i><i></i><i></i></div>
+      <div class="actions">
+        <span><svg viewBox="0 0 24 24"><path d="M20.8 4.9a5.5 5.5 0 0 0-7.8 0L12 6l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.3a5.5 5.5 0 0 0 0-7.8Z"/></svg></span>
+        <span><svg viewBox="0 0 24 24"><path d="M20 16.5 21 21l-4.7-1.2A9 9 0 1 1 20 16.5Z"/></svg></span>
+        <span><svg viewBox="0 0 24 24"><path d="M3 4v5h5M3.5 9a9 9 0 0 1 16.8-1M21 20v-5h-5m4.5 0a9 9 0 0 1-16.8 1"/></svg></span>
+        <span><svg viewBox="0 0 24 24"><path d="M21 3 3 10.5l7.3 2.7L14 21l7-18Zm-10.7 10.2L21 3"/></svg></span>
+        <span id="btn-link"><img src="../landing/store-assets/clean-link.svg" alt=""></span>
+        <span id="btn-text"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h8"/></svg></span>
+        <span id="btn-picker"><svg viewBox="0 0 24 24"><path d="M12 4v12M8 12l4 4 4-4M4 20h16"/></svg></span>
+      </div>
+      <div class="legend"><span data-i18n="legend"></span></div>
+    </article>
+    <div class="tip" id="tip"></div>
+
+    <div class="scrim" id="scrim"></div>
+    <div class="picker" id="picker">
+      <header class="pk-head"><h2>Threads Plugin</h2><span class="pk-close"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></span></header>
+      <div class="pk-bar">
+        <span class="pk-all" id="pk-all"><span class="box"><svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg></span><span data-i18n="selectAll"></span><span class="pk-count" id="pk-count">0 / 4</span></span>
+        <span class="pk-actions"><span class="pk-btn" data-i18n="downloadAll"></span><span class="pk-btn primary" id="pk-save" data-i18n="downloadSelected"></span></span>
+      </div>
+      <p class="pk-summary" id="pk-summary"></p>
+      <div class="pk-grid" id="pk-grid"></div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+  </section>
+
+  <div class="ripple" id="ripple"></div>
+  <svg class="cursor" id="cursor" viewBox="0 0 26 26" aria-hidden="true"><path d="M3 2v19.5l5.2-5 3.4 7.6 3.6-1.6-3.4-7.4H19L3 2Z" fill="#fff" stroke="#171717" stroke-width="1.6" stroke-linejoin="round"/></svg>
+</div>
+
+<script>
+const params = new URLSearchParams(location.search);
+const LANG = params.get('lang') === 'en' ? 'en' : 'zh';
+const VERTICAL = params.get('layout') === 'vertical';
+const W = VERTICAL ? 720 : 1280, HGT = VERTICAL ? 1280 : 720;
+document.documentElement.classList.toggle('vertical', VERTICAL);
+const FILE_BASE = 'cat.on.leave_20261202-041500Z_THrEaDsp1U9iN_';
+
+// 文案與擴充功能、展示頁使用相同用語（src/shared/i18n-messages.js、scripts/landing-en.json）。
+const T = {
+  zh: {
+    title: ['三個工具，', '就在貼文旁邊。'],
+    s1: '複製原始連結', s1d: '點連結圖示，網址自動去掉追蹤碼。',
+    s2: '複製貼文內文', s2d: '點文字圖示，整篇內文進剪貼簿。',
+    s3: '下載圖片與影片', s3d: '點圖片箭頭存單張，輪播貼文用下載面板勾選。',
+    clipboard: '剪貼簿', downloads: '下載', cleaned: '已去除追蹤碼',
+    thread: '串文', ago: '2 小時', legend: 'Threads Plugin 工具',
+    postText: '景點還沒逛完，先被橘貓的瑜伽姿勢耽誤十分鐘。',
+    tipLink: '複製原始連結', tipText: '複製貼文內文', tipSave: '下載這個 Threads 媒體', tipPicker: '開啟 Threads Plugin',
+    toastLink: '已複製原始連結（已去除追蹤碼）。', toastText: '這則貼文的文字已複製到剪貼簿。',
+    toastSave: '已開始下載：',
+    selectAll: '全選', downloadAll: '下載全部', downloadSelected: '下載選取項目',
+    photo: '相片', video: '影片', done: '下載完成',
+    summary: '成功 3 項・失敗 0 項・找不到媒體 0 項・已取消 0 項'
+  },
+  en: {
+    title: ['Three tools,', 'right beside the post.'],
+    s1: 'Copy original link', s1d: 'Click the link icon. Tracking codes are removed.',
+    s2: 'Copy post text', s2d: 'Click the text icon to copy the whole post.',
+    s3: 'Download photos and videos', s3d: 'Click the arrow on an image, or tick carousel media in the download panel.',
+    clipboard: 'Clipboard', downloads: 'Downloads', cleaned: 'Tracking codes removed',
+    thread: 'Thread', ago: '2h', legend: 'Threads Plugin tools',
+    postText: 'Hadn\'t even finished sightseeing before this orange cat\'s yoga session held me up for ten minutes.',
+    tipLink: 'Copy original link', tipText: 'Copy post text', tipSave: 'Download this Threads media', tipPicker: 'Open Threads Plugin',
+    toastLink: 'Original link copied to the clipboard.', toastText: 'Post text copied to the clipboard.',
+    toastSave: 'Download started: ',
+    selectAll: 'Select All', downloadAll: 'Download All', downloadSelected: 'Download Selected',
+    photo: 'Photo', video: 'Video', done: 'Download completed',
+    summary: '3 successful · 0 failed · 0 media not found · 0 cancelled'
+  }
+}[LANG];
+
+document.documentElement.lang = LANG === 'en' ? 'en' : 'zh-Hant';
+document.querySelectorAll('[data-i18n]').forEach(node => {
+  const value = T[node.dataset.i18n];
+  if (Array.isArray(value)) node.innerHTML = value.map(line => `<span>${line}</span>`).join('');
+  else node.textContent = value;
+});
+document.getElementById('pk-summary').textContent = T.summary;
+
+const MEDIA = [
+  { kind: 'photo', n: 1 }, { kind: 'photo', n: 2 }, { kind: 'photo', n: 3 }, { kind: 'video', n: 4 }
+];
+const check = '<svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg>';
+document.getElementById('pk-grid').innerHTML = MEDIA.map(m => `
+  <div class="m"><div class="m-thumb"><img src="../landing/store-assets/post_img.webp" alt="">
+    <span class="pick"><span class="box">${check}</span></span>
+    ${m.kind === 'video' ? '<span class="play"><svg viewBox="0 0 10 10"><path d="M2 1l7 4-7 4Z"/></svg>0:12</span>' : ''}</div>
+    <div class="m-meta"><span class="m-label">${m.kind === 'video' ? T.video + ' 1' : T.photo + ' ' + m.n}</span><span class="m-status">${T.done}</span></div></div>`).join('');
+
+const fileName = m => FILE_BASE + (m.kind === 'video' ? 'video_' : 'photo_') + String(m.n).padStart(2, '0') + (m.kind === 'video' ? '.mp4' : '.webp');
+const shortName = name => name.replace(FILE_BASE, 'cat.on.leave_…_');
+const FILES = MEDIA.map(fileName);
+document.getElementById('files').innerHTML = FILES.map(name =>
+  `<div class="file"><span>${shortName(name)}</span><em></em>${check}</div>`).join('');
+
+// ---------- 時間軸（秒） ----------
+const DURATION = 22;
+const STEPS = [[0.5, 7.0], [7.0, 11.6], [11.6, 21.2]];
+// 下載面板中逐項勾選相片 2、相片 3、影片 1（相片 1 已單張下載）。
+const PICKS = [16.75, 17.2, 17.65];
+const SAVE_CLICK = 18.35;
+const CLICKS = [2.4, 8.3, 13.4, 15.8, ...PICKS, SAVE_CLICK];
+const RESULTS = [2.6, 8.5, 13.45]; // 點擊後才展開該步驟的結果
+
+const $ = id => document.getElementById(id);
+const canvas = $('canvas');
+const el = {
+  steps: [$('s1'), $('s2'), $('s3')], cursor: $('cursor'), ripple: $('ripple'), toast: $('toast'), tip: $('tip'),
+  track: $('track'), cleanNote: $('clean-note'), mark: $('mark'), save: $('save'), scrim: $('scrim'), picker: $('picker'),
+  pkAll: $('pk-all'), pkCount: $('pk-count'), pkSummary: $('pk-summary'),
+  btnLink: $('btn-link'), btnText: $('btn-text'), btnPicker: $('btn-picker'), pkSave: $('pk-save'), carousel: $('carousel')
+};
+const items = [...document.querySelectorAll('.m')];
+const fileRows = [...document.querySelectorAll('.file')];
+
+const clamp = v => Math.min(1, Math.max(0, v));
+const easeInOut = p => p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+const easeOut = p => 1 - Math.pow(1 - p, 3);
+const ramp = (t, a, b, ease = easeInOut) => ease(clamp((t - a) / (b - a)));
+// 在 [a, b] 期間可見，前後各用 f 秒淡入淡出。
+const win = (t, a, b, f = .25) => Math.min(ramp(t, a, a + f, easeOut), 1 - ramp(t, b - f, b, easeOut));
+
+let P = {}; // 量測好的座標（canvas 座標系）
+function center(node, dx = 0, dy = 0) {
+  const c = canvas.getBoundingClientRect(), r = node.getBoundingClientRect();
+  const s = c.width / W;
+  return { x: (r.left - c.left + r.width / 2) / s + dx, y: (r.top - c.top + r.height / 2) / s + dy, w: r.width / s, h: r.height / s, left: (r.left - c.left) / s, top: (r.top - c.top) / s };
+}
+function measure() {
+  P = {
+    rest: (() => { const st = $('stage'); return { x: st.offsetLeft + st.offsetWidth - 82, y: st.offsetTop + st.offsetHeight - 74 }; })(),
+    link: center(el.btnLink), text: center(el.btnText), picker: center(el.btnPicker),
+    photo: center(el.carousel.children[0], 30, 20), save: center(el.save),
+    picks: items.slice(1).map(item => center(item.querySelector('.pick'))), pkSave: center(el.pkSave),
+    trackW: el.track.scrollWidth
+  };
+}
+
+// 游標路徑：[時間, 目標]，相鄰兩點之間緩動移動並帶一點弧度。
+function path() {
+  const o = (p, dx = 4, dy = 6) => ({ x: p.x + dx, y: p.y + dy });
+  return [
+    [0, P.rest], [1.0, P.rest], [2.1, o(P.link)], [3.6, o(P.link)],
+    [7.4, o(P.link)], [8.1, o(P.text)], [9.6, o(P.text)],
+    [12.0, o(P.text)], [12.7, P.photo], [13.1, o(P.save, 2, 4)], [14.6, o(P.save, 2, 4)],
+    [15.5, o(P.picker)], [16.2, o(P.picker)],
+    [16.65, o(P.picks[0], 2, 4)], [16.85, o(P.picks[0], 2, 4)], [17.1, o(P.picks[1], 2, 4)], [17.3, o(P.picks[1], 2, 4)],
+    [17.55, o(P.picks[2], 2, 4)], [17.8, o(P.picks[2], 2, 4)], [18.25, o(P.pkSave, -20, 4)], [19.9, o(P.pkSave, -20, 4)], [21.0, P.rest], [DURATION, P.rest]
+  ];
+}
+function cursorAt(t) {
+  const k = path();
+  for (let i = 0; i < k.length - 1; i++) {
+    const [ta, a] = k[i], [tb, b] = k[i + 1];
+    if (t >= ta && t <= tb) {
+      const p = easeInOut((t - ta) / (tb - ta || 1));
+      const dist = Math.hypot(b.x - a.x, b.y - a.y);
+      const arc = Math.sin(Math.PI * p) * Math.min(40, dist * .12);
+      const nx = dist ? -(b.y - a.y) / dist : 0, ny = dist ? (b.x - a.x) / dist : 0;
+      return { x: a.x + (b.x - a.x) * p + nx * arc, y: a.y + (b.y - a.y) * p + ny * arc };
+    }
+  }
+  return P.rest;
+}
+
+function hover(node, on) {
+  node.style.background = on ? '#f5eee9' : '';
+  node.style.color = on ? 'var(--accent)' : '';
+}
+// p 為 measure() 量好的 canvas 座標；提示框放在展示框內，因此扣掉展示框的位置。
+function showTip(p, text, alpha) {
+  el.tip.textContent = text;
+  el.tip.style.opacity = alpha;
+  if (alpha <= 0) return;
+  const stage = $('stage');
+  el.tip.style.left = (p.x - stage.offsetLeft - el.tip.offsetWidth / 2) + 'px';
+  el.tip.style.top = (p.top - stage.offsetTop - el.tip.offsetHeight - 6 + (1 - alpha) * 4) + 'px';
+}
+function toast(text, alpha) {
+  if (alpha > 0) el.toast.textContent = text;
+  el.toast.style.opacity = alpha;
+  el.toast.style.transform = `translateY(${(1 - alpha) * 8}px)`;
+}
+
+function render(t) {
+  t = ((t % DURATION) + DURATION) % DURATION;
+
+  // 左側步驟：目前步驟展開結果並顯示進度
+  STEPS.forEach(([a, b], i) => {
+    const step = el.steps[i];
+    const on = t >= a && t < b;
+    step.classList.toggle('on', on);
+    const open = Math.min(ramp(t, RESULTS[i], RESULTS[i] + .45), 1 - ramp(t, b - .45, b));
+    step.dataset.open = open;
+    step.querySelector('.bar').style.width = on ? (clamp((t - a) / (b - a)) * 100) + '%' : '0';
+  });
+
+  // 游標與點擊
+  const c = cursorAt(t);
+  const press = Math.max(...CLICKS.map(k => 1 - clamp(Math.abs(t - k) / .12)));
+  el.cursor.style.transform = `translate(${c.x - 3}px, ${c.y - 2}px) scale(${1 - press * .14})`;
+  const last = CLICKS.filter(k => t >= k).pop();
+  const rp = last === undefined ? 1 : clamp((t - last) / .5);
+  el.ripple.style.opacity = rp < 1 ? (1 - rp) * .9 : 0;
+  el.ripple.style.transform = `translate(${c.x}px, ${c.y}px) scale(${.3 + easeOut(rp) * .9})`;
+
+  // 步驟 1：複製原始連結
+  hover(el.btnLink, t > 2.0 && t < 3.7);
+  const tipLink = win(t, 2.0, 3.6, .15), tipText = win(t, 8.0, 9.6, .15), tipSave = win(t, 13.0, 14.6, .15), tipPicker = win(t, 15.4, 16.0, .12);
+  if (tipLink) showTip(P.link, T.tipLink, tipLink);
+  else if (tipText) showTip(P.text, T.tipText, tipText);
+  else if (tipSave) showTip(P.save, T.tipSave, tipSave);
+  else if (tipPicker) showTip(P.picker, T.tipPicker, tipPicker);
+  else showTip(P.link, '', 0);
+  el.track.querySelector('i').style.width = ramp(t, 3.5, 4.0) * 100 + '%';
+  const collapse = ramp(t, 4.2, 4.8);
+  el.track.style.width = (1 - collapse) * P.trackW + 'px';
+  el.track.style.opacity = 1 - collapse;
+  el.cleanNote.style.opacity = ramp(t, 4.8, 5.1);
+
+  // 步驟 2：複製貼文內文
+  hover(el.btnText, t > 8.0 && t < 9.7);
+  const sweep = ramp(t, 8.4, 9.1) * (1 - ramp(t, 10.6, 11.2));
+  el.mark.style.backgroundSize = `${sweep * 100}% 78%`;
+
+  // 步驟 3：單張下載與下載面板
+  const onPhoto = t > 12.55 && t < 15.1;
+  el.save.style.opacity = onPhoto ? Math.min(ramp(t, 12.55, 12.8), 1 - ramp(t, 14.8, 15.1)) : 0;
+  el.save.style.background = t > 13.1 && t < 14.6 ? '#000' : '';
+  hover(el.btnPicker, t > 15.4 && t < 16.1);
+
+  const pk = Math.min(ramp(t, 15.9, 16.25, easeOut), 1 - ramp(t, 20.6, 20.95));
+  el.scrim.style.opacity = pk;
+  el.picker.style.opacity = pk;
+  el.picker.style.transform = `translateY(${(1 - pk) * 14}px) scale(${.97 + pk * .03})`;
+  const picked = PICKS.filter(k => t >= k).length;
+  el.pkCount.textContent = picked + ' / 4';
+  items.forEach((item, i) => {
+    item.classList.toggle('on', i > 0 && i <= picked);
+    item.querySelector('.m-status').style.opacity = i ? ramp(t, 18.65 + (i - 1) * .28, 18.85 + (i - 1) * .28) : 0;
+  });
+  el.pkSave.style.opacity = Math.abs(t - SAVE_CLICK) < .1 ? .8 : '';
+  el.pkSummary.style.opacity = ramp(t, 19.7, 20.0);
+
+  // 左側下載清單
+  const starts = [13.6, 18.65, 18.93, 19.21];
+  fileRows.forEach((row, i) => {
+    const s = starts[i];
+    row.style.opacity = ramp(t, s + .1, s + .3);
+    row.style.height = ramp(t, s - .1, s + .2, easeOut) * 26 + 'px';
+    row.style.setProperty('--p', ramp(t, s, s + .55, easeOut) * 100 + '%');
+    row.classList.toggle('done', t >= s + .6);
+  });
+  // 結果區塊高度跟著內容（下載清單會逐列增加）
+  el.steps.forEach(step => {
+    const inner = step.querySelector('.result-inner');
+    step.querySelector('.result').style.height = (step.dataset.open * inner.scrollHeight) + 'px';
+  });
+
+  // 擴充功能提示訊息
+  const toasts = [
+    [2.5, 5.2, T.toastLink], [8.4, 10.9, T.toastText],
+    [13.5, 15.6, T.toastSave + fileName(MEDIA[0])]
+  ];
+  const active = toasts.find(([a, b]) => t >= a && t <= b);
+  toast(active ? active[2] : '', active ? win(t, active[0], active[1], .18) : 0);
+}
+
+function fit() {
+  if (document.body.classList.contains('record')) return;
+  const s = Math.min(innerWidth / W, innerHeight / HGT);
+  if (!(s > 0)) return;
+  canvas.style.transform = `scale(${s})`;
+}
+
+async function boot() {
+  if (params.has('record')) document.body.classList.add('record');
+  fit();
+  await document.fonts.ready;
+  await Promise.all([...document.images].map(img => img.complete ? null
+    : new Promise(done => { img.addEventListener('load', done, { once: true }); img.addEventListener('error', done, { once: true }); })));
+  canvas.style.transform = 'none';
+  measure();
+  fit();
+  window.__duration = DURATION;
+  window.__size = { width: W, height: HGT };
+  window.__seek = t => render(t);
+  if (params.has('t')) { render(parseFloat(params.get('t'))); }
+  else if (!params.has('record')) {
+    const start = performance.now();
+    const loop = now => { render((now - start) / 1000); requestAnimationFrame(loop); };
+    requestAnimationFrame(loop);
+  } else render(0);
+  window.__ready = true;
+}
+addEventListener('resize', fit);
+boot();
+</script>
+</body>
+</html>
