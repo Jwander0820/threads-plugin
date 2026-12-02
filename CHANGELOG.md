@@ -4,8 +4,10 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+- Add a toolbar popup with one switch to enable or pause the extension on Threads, the four page-feature switches, and a link to the full settings. It replaces opening the options page directly from the toolbar button and needs no new permission.
+- Restyle the options page to match the media picker: monochrome cards that follow the device theme, switches with feature icons instead of checkboxes, the consent state first, plain-language descriptions, and performance tuning moved into a collapsed Advanced section.
 - Options save as soon as they change, so the Save Settings button is gone; number fields save when they lose focus or Enter is pressed, and out-of-range values show their clamped stored value.
-- Restoring defaults on the options page now also turns advanced network capture off (its default) while keeping page-content consent, and the consent status no longer falls back to "Loading…" after saving, restoring defaults or changing the interface language.
+- Restoring defaults on the options page now also turns advanced network capture off (its default) while keeping page-content consent, and the consent status no longer falls back to "Loading…" after any setting is saved, defaults are restored or the interface language changes.
 - Redesign the media picker as a themed thumbnail grid: follows the page's light or dark theme, a thumbnail click downloads that item, and a clear open-preview button. Clicks in the open picker no longer trigger full-page rescans, and timed scans pause while it is open.
 - Add an English demo page generated from the Chinese page that is chosen automatically from the browser language. Render `PRIVACY.md` and both demo-site privacy pages from the extension's privacy policy so every copy stays identical; the policy now also covers the interactive demo website.
 - Clarify eligible capture queries and browser-managed login cookies during media lookup. Document how the interactive demo handles visitor input, clipboard actions and theme preferences.

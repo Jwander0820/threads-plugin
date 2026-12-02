@@ -64,6 +64,8 @@ Disposing the runtime restores wrapped page APIs, removes styles and controls, u
 
 ## Chrome execution worlds
 
+The toolbar button opens `popup.html`: one switch that grants or revokes page-content consent (the same transitions as the options page buttons) and the four page-feature switches, plus a link to the full options page. Advanced capture, language, and timing stay on the options page so advanced capture keeps its own disclosure. Settings save as soon as they change on both pages.
+
 The options page starts with its settings fieldset and consent buttons disabled. It unlocks only after localization, options, and consent have loaded and the stored values have been rendered. Event handlers also reject actions before this point; a failed read leaves the page locked rather than saving its initial empty fields.
 
 ### ISOLATED content script

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import { DEFAULT_OPTIONS } from '../../src/shared/options.js';
 import { acceptPageDisclosure, setNetworkCaptureConsent } from '../../src/shared/consent-state.js';
 
@@ -166,4 +167,13 @@ test('Escape-style close cannot reuse a previous confirmation', () => {
     assert.equal(isNetworkDisclosureConfirmed(dialog), true);
     assert.equal(consumeNetworkDisclosureConfirmation(dialog), true);
     assert.equal(dialog.returnValue, '');
+});
+
+test('the consent status line is never reset by static re-localization', () => {
+    // static-localization.js re-localizes every data-i18n node whenever options are
+    // saved; a data-i18n here would flip the status back to "Loading…" on each toggle.
+    const html = readFileSync(new URL('../../extension/options.html', import.meta.url), 'utf8');
+    const status = html.match(/<p id="consent-status"[^>]*>/)?.[0];
+    assert.ok(status);
+    assert.doesNotMatch(status, /data-i18n/);
 });

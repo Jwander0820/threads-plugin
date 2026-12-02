@@ -1,0 +1,19 @@
+/* Toolbar popup. Builds on options.css so both pages share one look. */
+body.popup { width: 320px; min-width: 0; }
+.popup main { width: auto; margin: 0; padding: 14px; }
+/* options.css styles a bare <header> as a card for privacy.html; the popup head is plain. */
+.popup main > header.popup-head { display: flex; align-items: center; gap: 10px; margin: 2px 2px 12px; padding: 0; border: 0; background: none; font-size: .95rem; }
+.popup-head .brand-icon { width: 28px; height: 28px; border-radius: 8px; }
+.popup .card { padding: 12px 14px; margin-bottom: 10px; border-radius: 14px; }
+.popup .row { gap: 12px; padding: 10px 0; }
+.popup .card > h2 + .row { margin-top: 2px; }
+.popup .row:last-child { padding-bottom: 0; }
+.popup-master .row { padding: 2px 0; border-top: 0; }
+.popup .row-icon { width: 32px; height: 32px; border-radius: 9px; }
+.popup .row-icon svg { width: 18px; height: 18px; }
+.popup .row-icon svg.fill { width: 17px; height: 17px; }
+.popup .row-hint { font-size: .8rem; }
+.popup h2 { font-size: .85rem; color: var(--muted); font-weight: 600; margin-bottom: 2px; }
+/* Features do nothing while the extension is dormant, so dim them. */
+#popup-features.dormant .row { opacity: .5; cursor: default; }
+.popup-settings { width: 100%; }

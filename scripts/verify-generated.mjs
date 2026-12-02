@@ -135,6 +135,7 @@ for (const [entryPoint, outputName] of [
     ['src/chrome/service-worker.js', 'service-worker.js'],
     ['src/chrome/main-world-capture.js', 'main-world-capture.js'],
     ['src/chrome/options-entry.js', 'options.js'],
+    ['src/chrome/popup-entry.js', 'popup.js'],
     ['src/chrome/static-localization-entry.js', 'static-localization.js']
 ]) {
     const [actualBundle, expectedBundle] = await Promise.all([
@@ -152,6 +153,8 @@ for (const [entryPoint, outputName] of [
 for (const staticPath of [
     'options.html',
     'options.css',
+    'popup.html',
+    'popup.css',
     'privacy.html',
     '_locales/zh_TW/messages.json',
     '_locales/en/messages.json'

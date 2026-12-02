@@ -105,9 +105,8 @@ export function bootstrapServiceWorker(extensionApi = globalThis.chrome) {
         if (changeInfo.status === 'loading' || changeInfo.url) cancelTabDownloads(tabId);
     });
 
-    extensionApi.action.onClicked.addListener(() => {
-        void extensionApi.runtime.openOptionsPage();
-    });
+    // The toolbar button opens popup.html (manifest default_popup), which links to
+    // the full options page, so no action.onClicked handler is registered.
 
     const ready = reconcile();
     void ready.catch(() => {});

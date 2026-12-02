@@ -12,7 +12,7 @@ const zipPath = resolve(ARTIFACTS_DIR, `threads-plugin-chrome-${version}.zip`);
 const checksumPath = `${zipPath}.sha256`;
 const expectedFiles = new Set([
     'manifest.json', 'content.js', 'main-world-capture.js', 'service-worker.js',
-    'options.html', 'options.css', 'options.js', 'privacy.html', 'static-localization.js',
+    'options.html', 'options.css', 'options.js', 'popup.html', 'popup.css', 'popup.js', 'privacy.html', 'static-localization.js',
     'icons/icon-16.png', 'icons/icon-32.png', 'icons/icon-48.png', 'icons/icon-128.png',
     '_locales/zh_TW/messages.json', '_locales/en/messages.json'
 ]);

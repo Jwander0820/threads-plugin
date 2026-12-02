@@ -1,4 +1,4 @@
-/* 暖白紙色、暮藍車窗與列車橘。 */
+/* 暖白紙色、暮藍展示框與橘色重點。 */
 :root {
   color-scheme: light;
   --paper: #faf8f5;
@@ -41,7 +41,7 @@ h1 span { display: block; text-wrap: balance; }
 .install { width: fit-content; gap: 22px; border-radius: 14px; background: var(--signal); color: var(--signal-ink); margin-top: 30px; padding: 16px 24px; font-weight: 700; box-shadow: 0 10px 24px -12px var(--signal); }
 .install:hover { background: var(--accent); }
 .install:active, .actions :is(a,button):active { transform: translateY(1px); }
-/* 示範區做成一扇列車車窗：厚框、大圓角、內側一圈膠條。 */
+/* 示範區做成一個展示框：厚框、大圓角、內側一圈細邊。 */
 .stage {
   position: relative; padding: 22px clamp(18px, 3.2vw, 44px) 20px;
   background: var(--sea); color: var(--on-sea); border-radius: 44px;

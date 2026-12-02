@@ -27,6 +27,8 @@ const [
     optionsSource,
     disclosureSource,
     staticLocalizationSource,
+    popupHtml,
+    popupSource,
     zhMessagesText,
     enMessagesText
 ] = await Promise.all([
@@ -42,6 +44,8 @@ const [
     readFile(resolve(REPOSITORY_ROOT, 'src', 'chrome', 'options-entry.js'), 'utf8'),
     readFile(resolve(REPOSITORY_ROOT, 'src', 'chrome', 'disclosure.js'), 'utf8'),
     readFile(resolve(EXTENSION_OUTPUT, 'static-localization.js'), 'utf8'),
+    readFile(resolve(EXTENSION_OUTPUT, 'popup.html'), 'utf8'),
+    readFile(resolve(REPOSITORY_ROOT, 'src', 'chrome', 'popup-entry.js'), 'utf8'),
     readFile(resolve(EXTENSION_OUTPUT, '_locales', 'zh_TW', 'messages.json'), 'utf8'),
     readFile(resolve(EXTENSION_OUTPUT, '_locales', 'en', 'messages.json'), 'utf8')
 ]);
@@ -52,10 +56,10 @@ const enMessages = JSON.parse(enMessagesText);
 const permissions = manifest.permissions || [];
 const uiMessageKeys = new Set();
 for (const key of ['htmlLang', 'runtimeLocale', 'consentStatusEnabled', 'consentStatusDisabled']) uiMessageKeys.add(key);
-for (const source of [optionsHtml, privacyHtml]) {
+for (const source of [optionsHtml, privacyHtml, popupHtml]) {
     for (const match of source.matchAll(/data-i18n="([A-Za-z0-9_]+)"/g)) uiMessageKeys.add(match[1]);
 }
-for (const source of [optionsSource, disclosureSource]) {
+for (const source of [optionsSource, disclosureSource, popupSource]) {
     for (const match of source.matchAll(/message\(['"]([A-Za-z0-9_]+)['"]/g)) uiMessageKeys.add(match[1]);
 }
 const hasCompleteMessages = (messages) => [...uiMessageKeys].every((key) =>
@@ -121,7 +125,14 @@ const checks = [
             'enable-per-media-download'
         ].every((id) => optionsHtml.includes(`id="${id}"`) && optionsSource.includes(`'${id}'`))],
     ['static pages have no inline script',
-        !/<script(?![^>]*\bsrc=)[^>]*>/i.test(optionsHtml + privacyHtml)],
+        !/<script(?![^>]*\bsrc=)[^>]*>/i.test(optionsHtml + privacyHtml + popupHtml)],
+    ['toolbar popup is packaged and localized',
+        manifest.action?.default_popup === 'popup.html' &&
+        /src="static-localization\.js"/.test(popupHtml) &&
+        /src="popup\.js"/.test(popupHtml) &&
+        ['popup-enable', 'popup-copy-original-link', 'popup-copy-post-text',
+            'popup-batch-media-download', 'popup-per-media-download', 'popup-open-settings']
+            .every((id) => popupHtml.includes(`id="${id}"`) && popupSource.includes(`'${id}'`))],
     ['extension CSP has no unsafe eval', !/unsafe-eval/i.test(manifestText + contentSource + workerSource)]
 ];
 
@@ -136,7 +147,7 @@ for (const [label, passed] of checks) {
 
 const requiredFiles = [
     'manifest.json', 'content.js', 'main-world-capture.js', 'service-worker.js',
-    'options.html', 'options.css', 'options.js', 'privacy.html', 'static-localization.js',
+    'options.html', 'options.css', 'options.js', 'popup.html', 'popup.css', 'popup.js', 'privacy.html', 'static-localization.js',
     '_locales/zh_TW/messages.json', '_locales/en/messages.json'
 ];
 for (const requiredFile of requiredFiles) {

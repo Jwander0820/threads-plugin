@@ -240,7 +240,8 @@ test('bootstrap is idempotent within one worker and its reconcile queue recovers
     assert.equal(environment.onInstalled.listeners.length, 1);
     assert.equal(environment.onStartup.listeners.length, 1);
     assert.equal(environment.onChanged.listeners.length, 1);
-    assert.equal(environment.onClicked.listeners.length, 1);
+    // The toolbar popup replaces the old click-to-open-settings handler.
+    assert.equal(environment.onClicked.listeners.length, 0);
     assert.equal(environment.onTabRemoved.listeners.length, 1);
     assert.equal(environment.onTabUpdated.listeners.length, 1);
     await assert.rejects(worker.ready, /simulated registration read failure/);

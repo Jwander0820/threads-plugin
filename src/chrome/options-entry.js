@@ -202,6 +202,9 @@ byId('network-disclosure').addEventListener('close', async () => {
 
 try {
     await applyLocalization();
+    // The status line is written only by this script. It has no data-i18n, so the
+    // re-localization that follows every settings save cannot reset it to "Loading…".
+    byId('consent-status').textContent = message('loadingStatus');
     const [options, consent] = await Promise.all([
         platform.loadOptions(),
         platform.loadConsent()

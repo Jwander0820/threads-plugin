@@ -9,22 +9,22 @@
 </head>
 <body>
   <main>
-    <header>
-      <div class="brand-lockup">
-        <img class="brand-icon" src="icons/icon-128.png" width="72" height="72" alt="">
-        <div>
-          <p class="eyebrow">THREADS PLUGIN</p>
-          <h1 data-i18n="optionsHeading">功能與隱私設定</h1>
-        </div>
+    <header class="page-head">
+      <img class="brand-icon" src="icons/icon-128.png" width="44" height="44" alt="">
+      <div>
+        <p class="eyebrow">Threads Plugin</p>
+        <h1 data-i18n="optionsHeading">功能與隱私設定</h1>
       </div>
-      <p data-i18n="optionsIntro">所有處理都在你的瀏覽器內完成。擴充功能不會把貼文內容或媒體 URL 傳送到開發者伺服器。</p>
     </header>
+    <p class="page-intro" data-i18n="optionsIntro">所有處理都在你的瀏覽器內完成，不會把貼文內容或媒體網址傳給開發者。</p>
 
-    <section aria-labelledby="consent-heading">
-      <h2 id="consent-heading" data-i18n="consentHeading">內容處理同意</h2>
-      <p id="consent-status" class="status" role="status" data-i18n="loadingStatus">讀取中…</p>
-      <p data-i18n="consentDescription">啟用後，Threads Plugin 才會讀取 Threads 頁面的貼文文字、連結及媒體資訊，並在頁面加入功能按鈕。</p>
-      <div class="actions">
+    <section class="card consent-card" aria-labelledby="consent-heading">
+      <div class="consent-main">
+        <h2 id="consent-heading" data-i18n="consentHeading">內容處理同意</h2>
+        <p id="consent-status" class="status" role="status">讀取中…</p>
+        <p class="hint" data-i18n="consentDescription">啟用後，Threads Plugin 才會讀取 Threads 頁面的貼文文字、連結及媒體資訊，並在頁面加入功能按鈕。</p>
+      </div>
+      <div class="consent-actions">
         <button id="enable-page-processing" type="button" disabled data-i18n="enablePageProcessing">同意並啟用</button>
         <button id="revoke-consent" class="secondary" type="button" disabled data-i18n="revokeConsent">撤銷同意</button>
       </div>
@@ -32,59 +32,58 @@
 
     <form id="options-form">
       <fieldset id="options-controls" disabled>
-      <section aria-labelledby="language-heading">
+      <section class="card" aria-labelledby="feature-heading">
+        <h2 id="feature-heading" data-i18n="featureHeading">頁面功能</h2>
+        <label class="row">
+          <span class="row-icon" aria-hidden="true"><svg viewBox="0 0 512 509.84" class="fill"><path d="M245.14 352.14c8.49-8.49 22.27-8.49 30.76 0 8.5 8.5 8.5 22.27 0 30.76l-58.53 58.54c-20.35 20.34-47.15 30.51-73.94 30.51s-53.6-10.17-73.94-30.51c-20.34-20.35-30.52-47.15-30.52-73.94 0-26.78 10.18-53.6 30.52-73.94l58.53-58.53c8.5-8.5 22.27-8.5 30.77 0 8.49 8.49 8.49 22.27 0 30.76l-58.54 58.53c-11.84 11.85-17.77 27.51-17.77 43.18 0 15.67 5.93 31.33 17.77 43.17 11.85 11.85 27.51 17.78 43.18 17.78 15.67 0 31.33-5.93 43.17-17.77l58.54-58.54zm46.1-92.68c8.47 8.48 8.47 22.24 0 30.71-8.48 8.47-22.23 8.47-30.71 0l-39.78-39.78c-8.47-8.48-8.47-22.23 0-30.71 8.48-8.47 22.23-8.47 30.71 0l39.78 39.78zm45.28 245.07-25.07 5.19c-3.24.66-6.43-1.44-7.09-4.68l-16.18-78.09a6.006 6.006 0 0 1 4.66-7.11l25.05-5.29c3.27-.65 6.45 1.44 7.11 4.69l16.21 78.2c.66 3.25-1.44 6.43-4.69 7.09zM178.82 6.26 203.39.18c3.22-.8 6.48 1.17 7.28 4.38l19.46 77.29c.8 3.23-1.16 6.5-4.39 7.31l-24.8 6.28c-3.23.8-6.5-1.16-7.31-4.38l-19.46-77.43c-.81-3.23 1.16-6.5 4.38-7.31l.27-.06zm264.17 419.63-17.86 18.43a6.03 6.03 0 0 1-8.52 0l-57.22-55.51a6.015 6.015 0 0 1-.11-8.5l17.8-18.39c2.32-2.38 6.13-2.44 8.51-.12l57.28 55.58a6.027 6.027 0 0 1 .12 8.51zm68.81-112.11-6.62 24.69c-.85 3.21-4.15 5.12-7.37 4.26l-77.08-20.62c-3.22-.86-5.12-4.16-4.27-7.38l6.64-24.72c.86-3.21 4.16-5.12 7.38-4.27l77.05 20.67c3.21.85 5.12 4.16 4.27 7.37zM.38 201.65l6.97-24.15a6.025 6.025 0 0 1 7.42-4.11l76.66 21.79c3.2.91 5.05 4.25 4.15 7.45l-6.96 24.61a6.034 6.034 0 0 1-7.42 4.17L4.38 209.55a6.035 6.035 0 0 1-4.15-7.45l.15-.45zM65.14 87.17l17.84-17.81c2.35-2.34 6.17-2.33 8.51.02l56.38 56.41c2.33 2.35 2.33 6.15 0 8.49l-18.06 18.11a6.014 6.014 0 0 1-8.5.02L64.85 95.97a6.03 6.03 0 0 1 0-8.52l.29-.28zm200.98 71.28c-8.49 8.5-22.27 8.5-30.76 0-8.5-8.49-8.5-22.26 0-30.76l59.26-59.26 1.38-1.27c20.23-19.51 46.43-29.26 72.56-29.26 26.78 0 53.58 10.18 73.93 30.53 20.35 20.35 30.53 47.16 30.53 73.94 0 26.79-10.18 53.59-30.52 73.94l-59.26 59.26c-8.5 8.49-22.27 8.49-30.77 0-8.49-8.49-8.49-22.27 0-30.76l59.27-59.27c11.84-11.84 17.77-27.5 17.77-43.17 0-15.67-5.93-31.33-17.77-43.17-11.86-11.86-27.52-17.79-43.18-17.79-15.3 0-30.55 5.59-42.22 16.76l-60.22 60.28z"/></svg></span><span class="row-text"><span class="row-title" data-i18n="copyOriginalLinkLabel">複製原始連結</span><span class="row-hint" data-i18n="copyOriginalLinkHint">在貼文工具列加入複製去追蹤碼連結的按鈕</span></span>
+          <input id="enable-copy-original-link" class="switch" type="checkbox" role="switch">
+        </label>
+        <label class="row">
+          <span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h8"/></svg></span><span class="row-text"><span class="row-title" data-i18n="copyPostTextLabel">複製本文</span><span class="row-hint" data-i18n="copyPostTextHint">在貼文工具列加入複製整篇貼文文字的按鈕</span></span>
+          <input id="enable-copy-post-text" class="switch" type="checkbox" role="switch">
+        </label>
+        <label class="row">
+          <span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4v12M8 12l4 4 4-4M4 20h16"/></svg></span><span class="row-text"><span class="row-title" data-i18n="batchMediaDownloadLabel">批次下載面板</span><span class="row-hint" data-i18n="batchMediaDownloadHint">從貼文工具列開啟，勾選要下載的圖片與影片</span></span>
+          <input id="enable-batch-media-download" class="switch" type="checkbox" role="switch">
+        </label>
+        <label class="row">
+          <span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg></span><span class="row-text"><span class="row-title" data-i18n="perMediaDownloadLabel">單張下載按鈕</span><span class="row-hint" data-i18n="perMediaDownloadHint">滑鼠移到圖片或影片上時，在左上角顯示下載按鈕</span></span>
+          <input id="enable-per-media-download" class="switch" type="checkbox" role="switch">
+        </label>
+        <label class="row">
+          <span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z"/></svg></span><span class="row-text"><span class="row-title" data-i18n="networkCaptureLabel">進階網路回應擷取</span><span class="row-hint" data-i18n="networkCaptureDescription">從 Threads 載入的資料找出影片與輪播媒體網址，提高下載成功率；資料不會離開你的瀏覽器。</span><span class="row-hint" data-i18n="networkCaptureReenableDescription">關閉後若要在已開啟的分頁再次使用，請先重新載入該分頁。</span></span>
+          <input id="network-capture-enabled" class="switch" type="checkbox" role="switch">
+        </label>
+      </section>
+
+      <section class="card" aria-labelledby="language-heading">
         <h2 id="language-heading" data-i18n="languageHeading">介面語言</h2>
-        <label class="select-field">
-          <span data-i18n="languagePreferenceLabel">顯示語言</span>
+        <label class="row">
+          <span class="row-text"><span class="row-title" data-i18n="languagePreferenceLabel">顯示語言</span><span class="row-hint" data-i18n="languageDescription">自動模式跟隨 Threads 頁面的語言，尚未讀取到時使用 Chrome 的語言。</span></span>
           <select id="language-preference">
             <option value="auto" data-i18n="languageAuto">自動（跟隨 Threads）</option>
             <option value="zh-TW" data-i18n="languageTraditionalChinese">繁體中文</option>
             <option value="en" data-i18n="languageEnglish">English</option>
           </select>
         </label>
-        <p data-i18n="languageDescription">自動模式會跟隨目前 Threads 頁面的語言；尚未讀取到頁面語系時才使用 Chrome 介面語言。未提供翻譯的語言會回退英文。</p>
       </section>
 
-      <section aria-labelledby="feature-heading">
-        <h2 id="feature-heading" data-i18n="featureHeading">頁面功能</h2>
-        <label class="toggle">
-          <input id="enable-copy-original-link" type="checkbox">
-          <span data-i18n="copyOriginalLinkLabel">複製原始連結</span>
-        </label>
-        <label class="toggle">
-          <input id="enable-copy-post-text" type="checkbox">
-          <span data-i18n="copyPostTextLabel">複製本文</span>
-        </label>
-        <label class="toggle">
-          <input id="enable-batch-media-download" type="checkbox">
-          <span data-i18n="batchMediaDownloadLabel">下載圖片功能（批次）</span>
-        </label>
-        <label class="toggle">
-          <input id="enable-per-media-download" type="checkbox">
-          <span data-i18n="perMediaDownloadLabel">下載圖片功能（每張圖片左上角獨立下載）</span>
-        </label>
-        <label class="toggle">
-          <input id="network-capture-enabled" type="checkbox">
-          <span data-i18n="networkCaptureLabel">進階網路回應擷取（預設關閉）</span>
-        </label>
-        <p data-i18n="networkCaptureDescription">此功能會在 Threads 頁面主世界攔截已知 feed/post GraphQL 回應，僅抽取通過 allowlist 的貼文代碼、媒體類型與媒體 URL；不處理登入、訊息、設定等敏感路徑，也不傳送至開發者伺服器。</p>
-        <p><strong data-i18n="networkCaptureReenablePrefix">重新啟用提示：</strong><span data-i18n="networkCaptureReenableDescription">停用進階擷取或撤銷同意後，目前 document 的擷取 controller 會永久鎖定。若在同一個已開啟分頁重新啟用，請重新載入分頁後再使用。</span></p>
-      </section>
-
-      <section aria-labelledby="timing-heading">
+      <details class="card advanced">
+        <summary><span data-i18n="advancedHeading">進階設定</span></summary>
         <h2 id="timing-heading" data-i18n="performanceHeading">效能微調</h2>
+        <p class="hint" data-i18n="performanceDescription">一般不需要調整。數值越小反應越快，但會多用一些電腦效能。</p>
         <div class="grid">
           <label><span data-i18n="hoverScanLabel">Hover 掃描間隔（ms）</span><input id="hover-scan-interval" type="number" min="0" max="2000" step="10"></label>
           <label><span data-i18n="layoutRefreshLabel">版面刷新間隔（ms）</span><input id="layout-refresh-interval" type="number" min="0" max="5000" step="10"></label>
           <label><span data-i18n="backgroundScanLabel">背景掃描間隔（ms）</span><input id="background-scan-interval" type="number" min="3000" max="60000" step="500"></label>
         </div>
-        <label class="toggle">
-          <input id="ignore-horizontal-scroll" type="checkbox">
-          <span data-i18n="horizontalCarouselLabel">忽略只有橫向輪播的捲動</span>
+        <label class="row">
+          <span class="row-text"><span class="row-title" data-i18n="horizontalCarouselLabel">忽略只有橫向輪播的捲動</span></span>
+          <input id="ignore-horizontal-scroll" class="switch" type="checkbox" role="switch">
         </label>
-      </section>
+      </details>
 
-      <div class="actions">
+      <div class="actions page-actions">
         <button id="reset-options" class="secondary" type="button" data-i18n="resetDefaults">還原預設值</button>
         <span class="autosave-hint" data-i18n="autoSaveHint">變更會自動儲存</span>
         <span id="save-status" class="save-status" role="status" aria-live="polite"></span>
