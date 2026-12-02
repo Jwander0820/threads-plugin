@@ -9,6 +9,8 @@ Threads Plugin is built from one repository into two installable products:
 
 Runtime behavior belongs in `src/shared`. Platform adapters supply storage, clipboard, download, styling, settings, and lifecycle services. Generated bundles are outputs, not independent source files; `npm.cmd run verify:generated` rejects stale output.
 
+The privacy policy has one source: `extension/privacy.html` for structure and the `privacy*` messages in `extension/_locales/{zh_TW,en}` for text. `scripts/build-landing.mjs` renders `PRIVACY.md` (the public Store policy URL, English) and the demo site's Chinese and English privacy pages from it, so the packaged page, the demo site, and the Store policy cannot diverge. Edit only that source, then run `npm.cmd run build`. The English demo page `docs/landing/en/index.html` is likewise generated from `docs/landing/index.html` and `scripts/landing-en.json`.
+
 ```text
 config/targets.mjs
         │

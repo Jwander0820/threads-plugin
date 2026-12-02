@@ -1,3 +1,92 @@
+// 中文版與 /en/ 英文版共用這支程式；文字依 <html lang> 取自下方字典。
+const LANG = document.documentElement.lang.startsWith('zh') ? 'zh' : 'en';
+const MESSAGES = {
+  zh: {
+    themeToLight: '切換為淺色模式', themeToDark: '切換為深色模式',
+    pasteOther: '這是其他內容。',
+    pasteShareUrl: '比對成功：Threads 分享短連結（含追蹤碼）。',
+    pastePostUrl: '比對成功：貼文原始連結。',
+    pasteReplyUrl: '比對成功：留言原始連結。',
+    pasteReplyShareUrl: '比對成功：留言分享短連結（含追蹤碼）。',
+    pasteSecret: '比對成功：你找到橘站長的隱藏留言了！',
+    pastePostText: '比對成功：貼文內文。',
+    pasteReplyText: '比對成功：留言內文。',
+    pasteTooLong: '這裡是複製測試區，作文比賽請往隔壁棚！先貼一小段就好。',
+    noRecipients: '沒有符合的示範收件人。',
+    sharedWith: name => '模擬分享給「' + name + '」。對方已讀，正在籌小魚乾。',
+    copyManually: '請手動複製下方已選取的內容。',
+    copiedPostText: '已複製貼文內文。',
+    copiedPostLink: '已複製貼文原始連結。',
+    likedPost: '你喜歡這則示範貼文。', unliked: '已收回愛心。',
+    repostedPost: '你已轉發這則示範貼文。', unreposted: '已撤回轉發。',
+    copiedCleanLink: '已複製原始連結。', copiedShareLink: '已複製分享短連結（含追蹤碼）。',
+    revealSpoiler: '顯示劇透', markSpoiler: '標示劇透', unmarkSpoiler: '取消標示為劇透',
+    twoHours: '2 小時', justNow: '剛剛', you: '你',
+    replyingTo: user => '正在回覆 @' + user,
+    replyPlaceholder: user => '回覆 ' + user + '……',
+    deletedReply: '已刪除你的示範留言。',
+    replyOptions: '你的留言選項',
+    copiedReplyWithSpoiler: '已複製完整留言，包含遮住的劇透文字。', copiedReply: '已複製留言。',
+    likedReply: '你喜歡這則留言。', unlikeReplyLabel: '收回留言愛心', likeReplyLabel: '喜歡留言',
+    repostedReply: '已轉發留言。', unrepostedReply: '已撤回。',
+    copiedReplyLink: '已複製留言連結。',
+    emptyReply: '請輸入留言內容。',
+    replyAdded: '你的留言已加入這則示範貼文。',
+    downloadTease: '剛剛只是模擬，還沒有下載。真的想收藏橘站長的瑜伽照？這張給你。',
+    fetchingImage: '正在取得圖片…',
+    handedToBrowser: '已將圖片交給瀏覽器下載。',
+    itemHandedOff: '已交由瀏覽器下載',
+    summaryHandedOff: '已將 1 張相片交給瀏覽器下載。',
+    fetchFailed: '未能取得圖片，請再試一次。',
+    itemFailed: '下載失敗，可重試',
+    summaryFailed: '1 個項目失敗，可重試。',
+    selectFirst: '請先選取要下載的資源。'
+  },
+  en: {
+    themeToLight: 'Switch to light mode', themeToDark: 'Switch to dark mode',
+    pasteOther: 'That is something else.',
+    pasteShareUrl: 'Match: Threads share short link (with tracking code).',
+    pastePostUrl: 'Match: original post link.',
+    pasteReplyUrl: 'Match: original reply link.',
+    pasteReplyShareUrl: 'Match: reply share short link (with tracking code).',
+    pasteSecret: "Match: you found the stationmaster's secret reply!",
+    pastePostText: 'Match: post text.',
+    pasteReplyText: 'Match: reply text.',
+    pasteTooLong: "This is a copy test, not an essay contest! Try a short snippet first.",
+    noRecipients: 'No demo recipients match.',
+    sharedWith: name => 'Pretend-shared with "' + name + '". Seen — they are already saving up dried fish.',
+    copyManually: 'Please copy the selected text below manually.',
+    copiedPostText: 'Post text copied.',
+    copiedPostLink: 'Original post link copied.',
+    likedPost: 'You liked this demo post.', unliked: 'Like removed.',
+    repostedPost: 'You reposted this demo post.', unreposted: 'Repost undone.',
+    copiedCleanLink: 'Clean link copied.', copiedShareLink: 'Share short link copied (with tracking code).',
+    revealSpoiler: 'Reveal spoiler', markSpoiler: 'Mark as spoiler', unmarkSpoiler: 'Unmark spoiler',
+    twoHours: '2h', justNow: 'Just now', you: 'You',
+    replyingTo: user => 'Replying to @' + user,
+    replyPlaceholder: user => 'Reply to ' + user + '…',
+    deletedReply: 'Your demo reply was deleted.',
+    replyOptions: 'Your reply options',
+    copiedReplyWithSpoiler: 'Full reply copied, hidden spoiler text included.', copiedReply: 'Reply copied.',
+    likedReply: 'You liked this reply.', unlikeReplyLabel: 'Unlike reply', likeReplyLabel: 'Like reply',
+    repostedReply: 'Reply reposted.', unrepostedReply: 'Repost undone.',
+    copiedReplyLink: 'Reply link copied.',
+    emptyReply: 'Please write a reply.',
+    replyAdded: 'Your reply was added to this demo post.',
+    downloadTease: "That was only a simulation — nothing downloaded yet. Really want to keep the stationmaster's yoga shot? It's yours.",
+    fetchingImage: 'Fetching image…',
+    handedToBrowser: 'Image handed to the browser for download.',
+    itemHandedOff: 'Handed to the browser for download',
+    summaryHandedOff: '1 photo handed to the browser for download.',
+    fetchFailed: 'Could not fetch the image. Please try again.',
+    itemFailed: 'Failed — retry available',
+    summaryFailed: '1 item failed — retry available.',
+    selectFirst: 'Select the media you want to download first.'
+  }
+}[LANG];
+// 圖片與素材以這支程式所在的資料夾為準，/en/ 子頁也能找到。
+const ASSET_BASE = new URL('.', document.currentScript.src);
+
 const feedback = document.querySelector('.feedback');
 const manual = document.querySelector('#manual');
 const photo = document.querySelector('.photo');
@@ -18,7 +107,7 @@ function applyTheme() {
   const dark = themeChoice ? themeChoice === 'dark' : systemTheme.matches;
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   themeButton.setAttribute('aria-pressed', String(dark));
-  themeButton.title = dark ? '切換為淺色模式' : '切換為深色模式';
+  themeButton.title = dark ? MESSAGES.themeToLight : MESSAGES.themeToDark;
 }
 themeButton.onclick = () => {
   themeChoice = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
@@ -33,18 +122,18 @@ const clearPaste = document.querySelector('#clear-paste');
 const pasteResult = document.querySelector('#paste-result');
 function updatePasteResult() {
   const value = pasteInput.value.trim();
-  let result = '這是其他內容。';
-  if (!value) result = '';
-  else if (value === shareUrl) result = '比對成功：Threads 分享短連結（含追蹤碼）。';
-  else if (value === postUrl) result = '比對成功：貼文原始連結。';
-  else if (value === replyUrl) result = '比對成功：留言原始連結。';
-  else if (value === replyShareUrl) result = '比對成功：留言分享短連結（含追蹤碼）。';
-  else if (value === secretReplyUrl || value === secretShareUrl) result = '比對成功：你找到橘站長的隱藏留言了！';
-  else if (value === document.querySelector('#post-text').textContent) result = '比對成功：貼文內文。';
-  else if ([...document.querySelectorAll('.reply-row p')].some(p => p.textContent === value)) result = '比對成功：留言內文。';
-  else if ([...value].length > 500) result = '這裡是複製測試區，作文比賽請往隔壁棚！先貼一小段就好。';
-  pasteResult.textContent = result;
-  pasteResult.dataset.match = String(result.startsWith('比對成功'));
+  let key = 'pasteOther';
+  if (!value) key = '';
+  else if (value === shareUrl) key = 'pasteShareUrl';
+  else if (value === postUrl) key = 'pastePostUrl';
+  else if (value === replyUrl) key = 'pasteReplyUrl';
+  else if (value === replyShareUrl) key = 'pasteReplyShareUrl';
+  else if (value === secretReplyUrl || value === secretShareUrl) key = 'pasteSecret';
+  else if (value === document.querySelector('#post-text').textContent) key = 'pastePostText';
+  else if ([...document.querySelectorAll('.reply-row p')].some(p => p.textContent === value)) key = 'pasteReplyText';
+  else if ([...value].length > 500) key = 'pasteTooLong';
+  pasteResult.textContent = key ? MESSAGES[key] : '';
+  pasteResult.dataset.match = String(/^paste(?!Other|TooLong)/.test(key));
   clearPaste.disabled = !pasteInput.value;
 }
 pasteInput.oninput = updatePasteResult;
@@ -60,12 +149,12 @@ const shareNote = document.querySelector('#share-note');
 function filterPeople() {
   const query = search.value.trim().toLowerCase();
   for (const person of people) person.hidden = !person.textContent.toLowerCase().includes(query);
-  shareNote.textContent = people.every(person => person.hidden) ? '沒有符合的示範收件人。' : '';
+  shareNote.textContent = people.every(person => person.hidden) ? MESSAGES.noRecipients : '';
 }
 search.oninput = filterPeople;
 for (const person of people) {
   person.onclick = () => {
-    shareNote.textContent = '模擬分享給「' + person.querySelector('small').textContent + '」。對方已讀，正在籌小魚乾。';
+    shareNote.textContent = MESSAGES.sharedWith(person.querySelector('small').textContent);
   };
 }
 for (const button of document.querySelectorAll('[data-joke]')) {
@@ -82,7 +171,7 @@ async function copySample(value, message) {
     await navigator.clipboard.writeText(value);
     announce(message);
   } catch {
-    announce('請手動複製下方已選取的內容。');
+    announce(MESSAGES.copyManually);
     manual.value = value;
     manual.hidden = false;
     manual.focus();
@@ -92,8 +181,8 @@ async function copySample(value, message) {
 
 
 document.querySelector('#copy-text').onclick = () =>
-  copySample(document.querySelector('#post-text').textContent, '已複製貼文內文。');
-document.querySelector('#copy-link').onclick = () => copySample(postUrl, '已複製貼文原始連結。');
+  copySample(document.querySelector('#post-text').textContent, MESSAGES.copiedPostText);
+document.querySelector('#copy-link').onclick = () => copySample(postUrl, MESSAGES.copiedPostLink);
 
 function toggleAction(button, enabledMessage, disabledMessage) {
   const enabled = button.getAttribute('aria-pressed') !== 'true';
@@ -101,9 +190,9 @@ function toggleAction(button, enabledMessage, disabledMessage) {
   announce(enabled ? enabledMessage : disabledMessage);
 }
 document.querySelector('#like').onclick = event =>
-  toggleAction(event.currentTarget, '你喜歡這則示範貼文。', '已收回愛心。');
+  toggleAction(event.currentTarget, MESSAGES.likedPost, MESSAGES.unliked);
 document.querySelector('#repost').onclick = event =>
-  toggleAction(event.currentTarget, '你已轉發這則示範貼文。', '已撤回轉發。');
+  toggleAction(event.currentTarget, MESSAGES.repostedPost, MESSAGES.unreposted);
 
 function openShare(clean, short) {
   shareTarget = {clean, share: short};
@@ -115,7 +204,6 @@ document.querySelector('#share').onclick = () => openShare(postUrl, shareUrl);
 document.querySelector('#picker').onclick = () => {
   document.querySelector('#thumbnail').src = photo.currentSrc;
   document.querySelector('#open-photo').href = photo.currentSrc;
-  document.querySelector('#picker-post-id').textContent = new URL(postUrl).pathname.split('/').pop();
   document.querySelector('#picker-dialog').showModal();
 };
 for (const button of document.querySelectorAll('[data-close]')) {
@@ -124,7 +212,7 @@ for (const button of document.querySelectorAll('[data-close]')) {
 for (const button of document.querySelectorAll('[data-copy]')) {
   button.onclick = () => {
     button.closest('dialog').close();
-    copySample(shareTarget[button.dataset.copy], button.dataset.copy === 'clean' ? '已複製原始連結。' : '已複製分享短連結（含追蹤碼）。');
+    copySample(shareTarget[button.dataset.copy], button.dataset.copy === 'clean' ? MESSAGES.copiedCleanLink : MESSAGES.copiedShareLink);
   };
 }
 
@@ -153,7 +241,7 @@ function renderSegments(target, value, flags, draft) {
         segment.className = 'spoiler';
         segment.tabIndex = 0;
         segment.setAttribute('role', 'button');
-        segment.setAttribute('aria-label', '顯示劇透');
+        segment.setAttribute('aria-label', MESSAGES.revealSpoiler);
       }
       segment.textContent = part;
       target.append(segment);
@@ -166,7 +254,7 @@ function updateSelection() {
   const {selectionStart: start, selectionEnd: end} = replyBody;
   markButton.hidden = start === end;
   markButton.textContent = start < end && marked.slice(start, end).every(Boolean)
-    ? '取消標示為劇透' : '標示劇透';
+    ? MESSAGES.unmarkSpoiler : MESSAGES.markSpoiler;
 }
 replyBody.addEventListener('selectionchange', updateSelection);
 replyBody.addEventListener('select', updateSelection);
@@ -194,12 +282,12 @@ function compose(row) {
   parentRow = row;
   const user = row?.querySelector('strong').textContent || postAuthor;
   document.querySelector('#source-user').textContent = user;
-  document.querySelector('#source-time').textContent = row?.dataset.time || '2 小時';
-  document.querySelector('#source-parent').textContent = row ? '正在回覆 @' + row.dataset.parent : '';
+  document.querySelector('#source-time').textContent = row?.dataset.time || MESSAGES.twoHours;
+  document.querySelector('#source-parent').textContent = row ? MESSAGES.replyingTo(row.dataset.parent) : '';
   const source = row?.querySelector('p') || document.querySelector('#post-text');
   document.querySelector('#source-text').replaceChildren(...source.cloneNode(true).childNodes);
   document.querySelector('.source-line .face').textContent = row?.dataset.avatar || postAvatar;
-  replyBody.placeholder = '回覆 ' + user + '……';
+  replyBody.placeholder = MESSAGES.replyPlaceholder(user);
   replyBody.value = '';
   marked = [];
   previousDraft = '';
@@ -225,7 +313,7 @@ document.querySelector('#delete-reply').onclick = () => {
   replyMenu.hidePopover();
   row.remove();
   document.querySelector('#reply').focus();
-  announce('已刪除你的示範留言。');
+  announce(MESSAGES.deletedReply);
 };
 function decorateReply(row, parent, time, own = false) {
   const cleanUrl = own ? secretReplyUrl : replyUrl;
@@ -244,7 +332,7 @@ function decorateReply(row, parent, time, own = false) {
     more.type = 'button';
     more.className = 'reply-more';
     more.textContent = '···';
-    more.setAttribute('aria-label', '你的留言選項');
+    more.setAttribute('aria-label', MESSAGES.replyOptions);
     more.setAttribute('aria-expanded', 'false');
     more.setAttribute('aria-controls', 'reply-menu');
     more.onclick = () => {
@@ -278,21 +366,21 @@ function decorateReply(row, parent, time, own = false) {
       if (id === 'reply') compose(row);
       else if (id === 'copy-text') {
         const body = row.querySelector('p');
-        copySample(body.textContent, body.querySelector('.spoiler') ? '已複製完整留言，包含遮住的劇透文字。' : '已複製留言。');
+        copySample(body.textContent, body.querySelector('.spoiler') ? MESSAGES.copiedReplyWithSpoiler : MESSAGES.copiedReply);
       }
       else if (id === 'like') {
-        toggleAction(button,'你喜歡這則留言。','已收回愛心。');
+        toggleAction(button, MESSAGES.likedReply, MESSAGES.unliked);
         const liked = button.getAttribute('aria-pressed') === 'true';
-        button.setAttribute('aria-label', liked ? '收回留言愛心' : '喜歡留言');
-      } else if (id === 'repost') toggleAction(button,'已轉發留言。','已撤回。');
-      else if (id === 'copy-link') copySample(cleanUrl,'已複製留言連結。');
+        button.setAttribute('aria-label', liked ? MESSAGES.unlikeReplyLabel : MESSAGES.likeReplyLabel);
+      } else if (id === 'repost') toggleAction(button, MESSAGES.repostedReply, MESSAGES.unrepostedReply);
+      else if (id === 'copy-link') copySample(cleanUrl, MESSAGES.copiedReplyLink);
       else if (id === 'share') openShare(cleanUrl, shortUrl);
     };
     bar.append(button);
   }
   row.append(bar);
 }
-decorateReply(document.querySelector('.reply-row'),postAuthor,'2 小時');
+decorateReply(document.querySelector('.reply-row'), postAuthor, MESSAGES.twoHours);
 replyBody.oninput = () => {
   const value = replyBody.value;
   let start = 0;
@@ -321,42 +409,41 @@ document.querySelector('#reply-form').onsubmit = event => {
   event.preventDefault();
   const value = replyBody.value.trim();
   if (!value) {
-    replyBody.setCustomValidity('請輸入留言內容。');
+    replyBody.setCustomValidity(MESSAGES.emptyReply);
     replyBody.reportValidity();
     return;
   }
   const row = document.createElement('div');
   row.className = 'reply-row';
   const author = document.createElement('strong');
-  author.textContent = '你';
+  author.textContent = MESSAGES.you;
   const content = document.createElement('p');
   const offset = replyBody.value.length - replyBody.value.trimStart().length;
   renderSegments(content, value, marked.slice(offset), false);
   row.append(author, content);
-  decorateReply(row, parentRow?.querySelector('strong').textContent || postAuthor, '剛剛', true);
+  decorateReply(row, parentRow?.querySelector('strong').textContent || postAuthor, MESSAGES.justNow, true);
   if (parentRow) parentRow.after(row); else document.querySelector('#replies').append(row);
   replyBody.value = '';
   replyBody.closest('dialog').close();
-  announce('你的留言已加入這則示範貼文。');
+  announce(MESSAGES.replyAdded);
 };
 
 const confirmation = document.querySelector('#download-confirm');
 const confirmPhoto = document.querySelector('#confirm-photo');
+// 與擴充功能的 buildMediaFilename 相同：貼文發布時間，以 UTC 表示並加上 Z。
 function formatDemoTimestamp(date) {
   const pad = value => String(value).padStart(2, '0');
-  const day = date.getFullYear() + pad(date.getMonth() + 1) + pad(date.getDate());
-  const time = pad(date.getHours()) + pad(date.getMinutes()) + pad(date.getSeconds());
-  const offset = -date.getTimezoneOffset();
-  const minutes = Math.abs(offset);
-  const zone = (offset < 0 ? '-' : '+') + pad(Math.floor(minutes / 60)) + pad(minutes % 60);
-  return day + '-' + time + zone;
+  const day = date.getUTCFullYear() + pad(date.getUTCMonth() + 1) + pad(date.getUTCDate());
+  const time = pad(date.getUTCHours()) + pad(date.getUTCMinutes()) + pad(date.getUTCSeconds());
+  return day + '-' + time + 'Z';
 }
-const demoTimestamp = formatDemoTimestamp(new Date());
+// 示範貼文標示為「2 小時」前發布。
+const demoTimestamp = formatDemoTimestamp(new Date(Date.now() - 2 * 60 * 60 * 1000));
 const demoFilename = postAuthor + '_' + demoTimestamp + '_THrEaDsp1U9iN_photo_01.jpg';
 document.querySelector('#demo-filename').textContent = demoFilename;
 confirmPhoto.download = demoFilename;
 function previewDownload() {
-  document.querySelector('#download-message').textContent = '剛剛只是模擬，還沒有下載。真的想收藏橘站長的瑜伽照？這張給你。';
+  document.querySelector('#download-message').textContent = MESSAGES.downloadTease;
   confirmPhoto.href = photo.currentSrc;
   confirmation.showModal();
 }
@@ -373,13 +460,24 @@ const saveAll = document.querySelector('#save-all');
 const retry = document.querySelector('#retry');
 const summary = document.querySelector('.picker-summary');
 const itemStatus = document.querySelector('#item-status');
-selected.onchange = () => { allMedia.checked = selected.checked; };
-allMedia.onchange = () => { selected.checked = allMedia.checked; };
+const selectCount = document.querySelector('#select-count');
+function syncSelection() {
+  allMedia.checked = selected.checked;
+  selectCount.textContent = (selected.checked ? 1 : 0) + ' / 1';
+}
+selected.onchange = syncSelection;
+allMedia.onchange = () => { selected.checked = allMedia.checked; syncSelection(); };
+// 和擴充功能一樣：直接點縮圖就下載這一張。
+document.querySelector('#thumb-download').onclick = previewDownload;
+function setItemStatus(text, status) {
+  itemStatus.textContent = text;
+  itemStatus.dataset.status = status || '';
+}
 
 async function getDownloadSource() {
   if (location.protocol !== 'file:') return photo.currentSrc;
   const script = document.createElement('script');
-  script.src = 'store-assets/local-photo.js';
+  script.src = new URL('store-assets/local-photo.js', ASSET_BASE).href;
   try {
     await new Promise((resolve, reject) => {
       script.onload = resolve;
@@ -394,7 +492,7 @@ async function getDownloadSource() {
 
 async function savePickerPhoto() {
   saveSelected.disabled = saveAll.disabled = retry.disabled = true;
-  itemStatus.textContent = '正在取得圖片…';
+  setItemStatus(MESSAGES.fetchingImage);
   summary.textContent = '';
   try {
     const response = await fetch(await getDownloadSource());
@@ -407,13 +505,13 @@ async function savePickerPhoto() {
     link.download = demoFilename;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
-    announce('已將圖片交給瀏覽器下載。');
-    itemStatus.textContent = '已送出下載';
-    summary.textContent = '已將 1 張相片交給瀏覽器下載。';
+    announce(MESSAGES.handedToBrowser);
+    setItemStatus(MESSAGES.itemHandedOff, 'success');
+    summary.textContent = MESSAGES.summaryHandedOff;
   } catch {
-    announce('未能取得圖片，請再試一次。');
-    itemStatus.textContent = '取得失敗';
-    summary.textContent = '1 個項目失敗，可重試。';
+    announce(MESSAGES.fetchFailed);
+    setItemStatus(MESSAGES.itemFailed, 'failed');
+    summary.textContent = MESSAGES.summaryFailed;
     retry.disabled = false;
   } finally {
     saveSelected.disabled = saveAll.disabled = false;
@@ -421,7 +519,7 @@ async function savePickerPhoto() {
 }
 saveSelected.onclick = () => {
   if (selected.checked) previewDownload();
-  else summary.textContent = '請先選取要下載的資源。';
+  else summary.textContent = MESSAGES.selectFirst;
 };
 saveAll.onclick = retry.onclick = previewDownload;
 for (const dialog of document.querySelectorAll('#demo dialog')) {

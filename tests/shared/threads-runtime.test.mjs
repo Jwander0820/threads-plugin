@@ -1277,7 +1277,7 @@ test('Japanese detail fixture gets all three English fallback tools without dupl
         [
             ['tm-post-link-tool-button', 'Copy Clean Link', 'Copy Clean Link'],
             ['tm-post-copy-tool-button', 'Copy Post Text', 'Copy Post Text'],
-            ['tm-post-media-tool-button', 'Open Threads Media Downloader', 'Open Threads Media Downloader']
+            ['tm-post-media-tool-button', 'Open Threads Plugin', 'Open Threads Plugin']
         ]
     );
 });
@@ -1916,13 +1916,43 @@ test('performance counters prove filtered mutation refresh, one parse, post-boun
     assert.equal(snapshot.observerCallbacks, 1);
     assert.equal(snapshot.fullRefreshes, 0);
 
+    // Updates inside the open media dialog must not queue a page rescan.
+    const modalChild = {
+        nodeType: 1,
+        matches() { return false; },
+        closest(selector) { return selector.includes('#tm-post-media-modal') ? {} : null; }
+    };
+    const pendingBefore = timeouts.size;
+    observerCallback([
+        { type: 'childList', target: modalChild, addedNodes: [{ nodeType: 3, parentElement: modalChild }], removedNodes: [] },
+        { type: 'attributes', target: modalChild, addedNodes: [], removedNodes: [] }
+    ]);
+    snapshot = runtime.testing.getPerformanceSnapshot();
+    assert.equal(snapshot.observerCallbacks, 2);
+    assert.equal(timeouts.size, pendingBefore);
+
     const pageNode = { nodeType: 1, matches() { return false; } };
     observerCallback([{ type: 'childList', addedNodes: [pageNode], removedNodes: [] }]);
     const queuedRefresh = [...timeouts.values()].find(Boolean);
     queuedRefresh();
     snapshot = runtime.testing.getPerformanceSnapshot();
-    assert.equal(snapshot.observerCallbacks, 2);
+    assert.equal(snapshot.observerCallbacks, 3);
     assert.equal(snapshot.fullRefreshes, 1);
+
+    // Timed scans pause while the media dialog is open and resume once it closes.
+    const fakeModal = { dataset: { tmHidden: '0' } };
+    const originalGetElementById = document.getElementById;
+    document.getElementById = (id) => (id === 'tm-post-media-modal' ? fakeModal : null);
+    for (const tick of intervals.values()) tick();
+    snapshot = runtime.testing.getPerformanceSnapshot();
+    assert.equal(snapshot.fullRefreshes, 1);
+    assert.equal(snapshot.pausedPeriodicRefreshes, 2);
+    fakeModal.dataset.tmHidden = '1';
+    for (const tick of intervals.values()) tick();
+    snapshot = runtime.testing.getPerformanceSnapshot();
+    assert.equal(snapshot.fullRefreshes, 3);
+    assert.equal(snapshot.pausedPeriodicRefreshes, 2);
+    document.getElementById = originalGetElementById;
 
     runtime.testing.extractVideoUrlsFromText(JSON.stringify({
         post: {

@@ -12,9 +12,9 @@ const featureControls = [
 
 async function saveFeatureSettings(optionsPage, extensionWorker, enabled) {
     for (const [index, feature] of featureControls.entries()) {
+        // Each change saves itself; there is no Save button.
         await optionsPage.locator(`#${feature.id}`).setChecked(enabled[index]);
     }
-    await optionsPage.locator('#options-form button[type="submit"]').click();
     await expect.poll(() => extensionWorker.evaluate(async (names) => {
         const { options } = await chrome.storage.local.get('options');
         return names.map(name => options?.[name]);
@@ -378,17 +378,16 @@ test('options stay locked during delayed real storage reads and preserve the sto
     });
     const extensionId = new URL(extensionWorker.url()).host;
     await settings.goto(`chrome-extension://${extensionId}/options.html`);
-    await expect(settings.locator('#options-form button[type="submit"]')).toBeDisabled();
+    await expect(settings.locator('#reset-options')).toBeDisabled();
     await expect(settings.locator('#enable-copy-post-text')).toBeDisabled();
     await expect(settings.locator('#enable-page-processing')).toBeDisabled();
     await settings.evaluate(() => document.getElementById('options-form').dispatchEvent(new Event('submit', { cancelable: true })));
     expect(await extensionWorker.evaluate(async () => (await chrome.storage.local.get('options')).options)).toEqual(initialOptions);
     await settings.evaluate(() => globalThis.releaseSettingsRead());
-    await expect(settings.locator('#options-form button[type="submit"]')).toBeEnabled();
+    await expect(settings.locator('#reset-options')).toBeEnabled();
     await expect(settings.locator('#hover-scan-interval')).toHaveValue('220');
     await expect(settings.locator('#enable-batch-media-download')).not.toBeChecked();
     await settings.locator('#enable-copy-post-text').uncheck();
-    await settings.locator('#options-form button[type="submit"]').click();
     await expect.poll(() => extensionWorker.evaluate(async () => (await chrome.storage.local.get('options')).options.enableCopyPostText)).toBe(false);
     expect(await extensionWorker.evaluate(async () => (await chrome.storage.local.get('options')).options.hoverScanIntervalMs)).toBe(220);
 });
@@ -420,24 +419,23 @@ test('SPA transitions clear stale media, stop on sensitive routes, and resume wi
 test('page language, saved language override, and live theme changes reach extension controls', async ({ page, optionsPage }) => {
     await acceptDisclosure(page, MIXED_PATH);
     const tool = page.locator('.tm-post-media-tool-button');
-    await expect(tool).toHaveAttribute('aria-label', 'Open Threads Media Downloader');
+    await expect(tool).toHaveAttribute('aria-label', 'Open Threads Plugin');
     await expect(tool).toHaveCSS('color', 'rgb(18, 18, 18)');
     await page.locator('#switch-language').click();
-    await expect(tool).toHaveAttribute('aria-label', '開啟 Threads 媒體下載器');
+    await expect(tool).toHaveAttribute('aria-label', '開啟 Threads Plugin');
     await page.locator('#switch-theme').click();
     for (const selector of ['.tm-post-media-tool-button', '.tm-post-copy-tool-button', '.tm-post-link-tool-button']) {
         await expect(page.locator(selector)).toHaveCSS('color', 'rgb(245, 245, 245)');
     }
     await tool.click();
-    await expect(page.locator('#tm-post-media-modal-title')).toHaveText('Threads 媒體下載器');
+    await expect(page.locator('#tm-post-media-modal-title')).toHaveText('Threads Plugin');
     await expect(page.locator(`${modalSelector} [data-action="retry-failed"]`)).toHaveText('只重試失敗項目');
     await optionsPage.locator('#language-preference').selectOption('en');
-    await optionsPage.locator('#options-form button[type="submit"]').click();
-    await expect(tool).toHaveAttribute('aria-label', 'Open Threads Media Downloader');
+    await expect(tool).toHaveAttribute('aria-label', 'Open Threads Plugin');
     // Existing locale changes recreate the tools and dismiss the previous modal.
     await expect(page.locator(modalSelector)).toHaveCount(0);
     await tool.click();
-    await expect(page.locator('#tm-post-media-modal-title')).toHaveText('Threads Media Downloader');
+    await expect(page.locator('#tm-post-media-modal-title')).toHaveText('Threads Plugin');
     await expect(page.locator(`${modalSelector} [data-action="download-all"]`)).toHaveText('Download All');
     await expect(page.locator(`${modalSelector} [data-action="retry-failed"]`)).toHaveText('Retry Failed Items');
     await page.keyboard.press('Escape');
@@ -560,7 +558,7 @@ test('unselected media does not download and repeated dialog opens preserve a si
     for (let index = 0; index < 3; index += 1) {
         await tool.click();
         const modal = page.locator(modalSelector);
-        await expect(page.getByRole('dialog', { name: 'Threads Media Downloader' })).toHaveCount(1);
+        await expect(page.getByRole('dialog', { name: 'Threads Plugin' })).toHaveCount(1);
         await expect(modal.locator('.tm-close')).toBeFocused();
         await expect(modal.locator('.tm-item input:checked')).toHaveCount(0);
         await modal.locator('[data-action="download-selected"]').click();

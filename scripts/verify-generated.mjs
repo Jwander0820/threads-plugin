@@ -54,6 +54,34 @@ if (architectureFailures.length > 0) {
     console.log('Dual-platform architecture contract is current.');
 }
 import { createExtensionManifest, EXTENSION_OUTPUT, REPOSITORY_ROOT } from './build-extension.mjs';
+import { LANDING_EN_OUTPUT, PRIVACY_MARKDOWN_OUTPUT, renderEnglishLanding, renderLandingPrivacyPages, renderPrivacyMarkdown } from './build-landing.mjs';
+
+if ((await readFile(PRIVACY_MARKDOWN_OUTPUT, 'utf8').catch(() => '')) !== await renderPrivacyMarkdown()) {
+    console.error('Generated PRIVACY.md is stale. Edit extension/privacy.html or extension/_locales, then run npm.cmd run build:landing.');
+    process.exitCode = 1;
+} else {
+    console.log('Generated PRIVACY.md is current.');
+}
+
+if ((await readFile(LANDING_EN_OUTPUT, 'utf8').catch(() => '')) !== await renderEnglishLanding()) {
+    console.error('Generated English demo page docs/landing/en/index.html is stale. Run npm.cmd run build:landing.');
+    process.exitCode = 1;
+} else {
+    console.log('Generated English demo page docs/landing/en/index.html is current.');
+}
+
+// The demo site's privacy pages must be byte-identical to a fresh render of the
+// extension's privacy policy, so the two can never drift apart.
+for (const { output, html } of await renderLandingPrivacyPages()) {
+    const actualPage = await readFile(output, 'utf8').catch(() => '');
+    const label = output.slice(REPOSITORY_ROOT.length + 1).split("\\").join("/");
+    if (actualPage !== html) {
+        console.error(`Generated demo-site privacy page ${label} is stale. Run npm.cmd run build:landing.`);
+        process.exitCode = 1;
+    } else {
+        console.log(`Generated demo-site privacy page ${label} is current.`);
+    }
+}
 
 const [actual, expected] = await Promise.all([
     readFile(USERSCRIPT_OUTPUT, 'utf8'),

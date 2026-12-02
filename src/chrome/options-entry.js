@@ -48,6 +48,9 @@ async function applyLocalization(languagePreference) {
         languagePreference ? { languagePreference } : {}
     );
     message = localized.message;
+    // Localizing resets every data-i18n node, including the consent status line,
+    // to its static text ("Loading…"). Render the real consent state again.
+    if (optionsReady) await refreshConsent();
     return localized;
 }
 
@@ -94,27 +97,73 @@ async function refreshConsent() {
     renderConsent(await platform.loadConsent());
 }
 
-byId('options-form').addEventListener('submit', async (event) => {
-    event.preventDefault();
-    if (!optionsReady) return;
-    const options = await platform.saveOptions(readForm());
-    await applyLocalization(options.languagePreference);
+// Settings save as soon as they change; there is no separate Save button.
+// Checkboxes and the language menu fire `change` immediately, number fields when
+// they lose focus or Enter is pressed, so a half-typed number is never stored.
+const AUTO_SAVED_FIELDS = new Set([
+    'enable-copy-original-link', 'enable-copy-post-text', 'enable-batch-media-download',
+    'enable-per-media-download', 'language-preference', 'hover-scan-interval',
+    'layout-refresh-interval', 'background-scan-interval', 'ignore-horizontal-scroll'
+]);
+let saveQueue = Promise.resolve();
+let appliedLanguage = null;
+let statusTimer = 0;
+
+function showSaveStatus(key) {
     const status = byId('save-status');
-    status.textContent = message('savedStatus');
-    window.setTimeout(() => { status.textContent = ''; }, 1800);
+    status.textContent = message(key);
+    window.clearTimeout?.(statusTimer);
+    statusTimer = window.setTimeout(() => { status.textContent = ''; }, 1800);
+}
+
+// Saves run one after another so a quick series of changes lands in order.
+function enqueueSave(task) {
+    saveQueue = saveQueue.catch(() => {}).then(task);
+    return saveQueue;
+}
+
+function saveForm() {
+    if (!optionsReady) return saveQueue;
+    return enqueueSave(async () => {
+        const options = await platform.saveOptions(readForm());
+        // Show the stored value, e.g. an out-of-range interval after clamping.
+        writeForm(options);
+        if (options.languagePreference !== appliedLanguage) {
+            appliedLanguage = options.languagePreference;
+            await applyLocalization(options.languagePreference);
+        }
+        showSaveStatus('savedStatus');
+    });
+}
+
+byId('options-form').addEventListener('change', (event) => {
+    if (AUTO_SAVED_FIELDS.has(event.target?.id)) return saveForm();
+    return undefined;
 });
 
-byId('reset-options').addEventListener('click', async (event) => {
-    if (!optionsReady || !event.isTrusted) return;
-    writeForm(DEFAULT_OPTIONS);
-    await platform.saveOptions(DEFAULT_OPTIONS);
-    await applyLocalization(DEFAULT_OPTIONS.languagePreference);
-    byId('save-status').textContent = message('defaultsRestoredStatus');
+// Enter in a number field submits the form; save instead of navigating.
+byId('options-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    return saveForm();
 });
 
-byId('language-preference').addEventListener('change', async (event) => {
-    if (!optionsReady || !event.isTrusted) return;
-    await applyLocalization(event.target.value);
+byId('reset-options').addEventListener('click', (event) => {
+    if (!optionsReady || !event.isTrusted) return saveQueue;
+    return enqueueSave(async () => {
+        writeForm(DEFAULT_OPTIONS);
+        await platform.saveOptions(DEFAULT_OPTIONS);
+        // Advanced capture is stored with consent, yet it is shown among the settings
+        // as "off by default", so restoring defaults turns it off too. Page-content
+        // consent belongs to its own section and is left as it is.
+        const consent = await platform.loadConsent();
+        if (consent.networkCaptureEnabled) {
+            await platform.saveConsent(setNetworkCaptureConsent(consent, false));
+        }
+        // Re-localizing also re-renders the consent controls from storage.
+        appliedLanguage = DEFAULT_OPTIONS.languagePreference;
+        await applyLocalization(DEFAULT_OPTIONS.languagePreference);
+        showSaveStatus('defaultsRestoredStatus');
+    });
 });
 
 byId('enable-page-processing').addEventListener('click', async (event) => {
@@ -158,6 +207,7 @@ try {
         platform.loadConsent()
     ]);
     writeForm(options);
+    appliedLanguage = options.languagePreference;
     optionsReady = true;
     renderConsent(consent);
     byId('options-controls').disabled = false;

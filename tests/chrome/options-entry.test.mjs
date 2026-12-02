@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DEFAULT_OPTIONS } from '../../src/shared/options.js';
-import { acceptPageDisclosure } from '../../src/shared/consent-state.js';
+import { acceptPageDisclosure, setNetworkCaptureConsent } from '../../src/shared/consent-state.js';
 
 import {
     consumeNetworkDisclosureConfirmation,
@@ -33,7 +33,7 @@ function settingsFixture() {
     const writes = [];
     const getNode = (id) => {
         if (!nodes.has(id)) nodes.set(id, {
-            checked: false, value: '', disabled: false, textContent: '',
+            id, checked: false, value: '', disabled: false, textContent: '',
             listeners: new Map(), classList: { toggle() {} },
             addEventListener(type, handler) { this.listeners.set(type, handler); }
         });
@@ -63,9 +63,11 @@ test('settings loading blocks submission and reset until stored values are rende
     const startup = bootstrapOptionsPage(f.environment);
     await f.optionsRequested;
     const submit = f.getNode('options-form').listeners.get('submit');
+    const change = f.getNode('options-form').listeners.get('change');
     const event = { preventDefault() {}, isTrusted: true };
     assert.equal(f.getNode('options-controls').disabled, true);
     await submit(event);
+    await change({ target: f.getNode('enable-copy-post-text') });
     await f.getNode('reset-options').listeners.get('click')(event);
     await f.getNode('enable-page-processing').listeners.get('click')(event);
     assert.deepEqual(f.writes, []);
@@ -76,11 +78,62 @@ test('settings loading blocks submission and reset until stored values are rende
     assert.equal(f.getNode('hover-scan-interval').value, 220);
     assert.equal(f.getNode('enable-batch-media-download').checked, false);
     f.getNode('enable-copy-post-text').checked = false;
-    await submit(event);
+    await change({ target: f.getNode('enable-copy-post-text') });
     assert.equal(f.writes.length, 1);
     assert.equal(f.stored.options.enableCopyPostText, false);
     assert.equal(f.stored.options.enableBatchMediaDownload, false);
     assert.equal(f.stored.options.hoverScanIntervalMs, 220);
+});
+
+test('every settings change saves itself without a Save button', async () => {
+    const f = settingsFixture();
+    const startup = bootstrapOptionsPage(f.environment);
+    f.release();
+    await startup;
+    const change = f.getNode('options-form').listeners.get('change');
+
+    // Two quick changes are stored in order, each with the full form.
+    f.getNode('enable-copy-original-link').checked = false;
+    const first = change({ target: f.getNode('enable-copy-original-link') });
+    f.getNode('ignore-horizontal-scroll').checked = false;
+    await Promise.all([first, change({ target: f.getNode('ignore-horizontal-scroll') })]);
+    assert.equal(f.writes.length, 2);
+    assert.equal(f.stored.options.enableCopyOriginalLink, false);
+    assert.equal(f.stored.options.ignoreHorizontalOnlyScroll, false);
+    assert.equal(f.getNode('save-status').textContent, 'savedStatus');
+
+    // An out-of-range interval is saved clamped and the field shows the stored value.
+    f.getNode('background-scan-interval').value = '10';
+    await change({ target: f.getNode('background-scan-interval') });
+    assert.equal(f.stored.options.backgroundScanIntervalMs, 3000);
+    assert.equal(f.getNode('background-scan-interval').value, 3000);
+
+    // The advanced-capture box belongs to consent and never triggers an options save.
+    const writesBefore = f.writes.length;
+    assert.equal(change({ target: f.getNode('network-capture-enabled') }), undefined);
+    assert.equal(f.writes.length, writesBefore);
+});
+
+test('restoring defaults also turns advanced capture off but keeps page-content consent', async () => {
+    const f = settingsFixture();
+    f.stored.consent = setNetworkCaptureConsent(acceptPageDisclosure(), true);
+    const startup = bootstrapOptionsPage(f.environment);
+    f.release();
+    await startup;
+    assert.equal(f.getNode('network-capture-enabled').checked, true);
+
+    const reset = f.getNode('reset-options').listeners.get('click');
+    await reset({ isTrusted: true });
+    assert.equal(f.stored.consent.networkCaptureEnabled, false);
+    assert.equal(f.stored.consent.pageContentProcessingEnabled, true);
+    assert.equal(f.getNode('network-capture-enabled').checked, false);
+    assert.equal(f.getNode('revoke-consent').disabled, false);
+    assert.deepEqual(f.stored.options, DEFAULT_OPTIONS);
+
+    // With capture already off, a second reset leaves consent storage untouched.
+    const writesBefore = f.writes.length;
+    await reset({ isTrusted: true });
+    assert.equal(f.writes.slice(writesBefore).some((write) => 'consent' in write), false);
 });
 
 test('failed settings reads leave the form locked and never save its empty fields', async () => {

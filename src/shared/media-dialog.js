@@ -1,5 +1,10 @@
 import { validateMediaUrl } from './media-policy.js';
 
+const ICON_CLOSE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+const ICON_OPEN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6"/><path d="M20 4 10.5 13.5"/><path d="M19 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h4"/></svg>';
+const ICON_DOWNLOAD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>';
+const ICON_PLAY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5Z"/></svg>';
+
 // UI and keyboard behavior live here; discovery and task execution stay injected.
 export function createMediaDialog({
     document, window, state, message, modalId: MODAL_ID,
@@ -18,20 +23,25 @@ export function createMediaDialog({
         modal.innerHTML = `
             <div class="tm-modal" role="dialog" aria-modal="true" aria-labelledby="tm-post-media-modal-title">
                 <div class="tm-modal-head">
-                    <div class="tm-modal-title" id="tm-post-media-modal-title">${escapeHtml(message('modalTitle'))}</div>
-                    <div class="tm-modal-subtitle"></div>
-                    <button type="button" class="tm-close" aria-label="${escapeHtml(message('close'))}" title="${escapeHtml(message('close'))}">×</button>
+                    <div class="tm-head-text">
+                        <div class="tm-modal-title" id="tm-post-media-modal-title">${escapeHtml(message('modalTitle'))}</div>
+                        <div class="tm-modal-subtitle"></div>
+                    </div>
+                    <button type="button" class="tm-close" aria-label="${escapeHtml(message('close'))}" title="${escapeHtml(message('close'))}">${ICON_CLOSE}</button>
                 </div>
-                <div class="tm-actions">
-                    <button type="button" data-action="download-selected">${escapeHtml(message('downloadSelected'))}</button>
-                    <button type="button" data-action="download-all">${escapeHtml(message('downloadAll'))}</button>
-                    <button type="button" data-action="retry-failed" disabled>${escapeHtml(message('retryFailed'))}</button>
+                <div class="tm-toolbar">
+                    <label class="tm-select-row">
+                        <input type="checkbox" data-action="select-all">
+                        <span class="tm-select-label">${escapeHtml(message('selectAll'))}</span>
+                        <span class="tm-select-count" aria-hidden="true"></span>
+                    </label>
+                    <div class="tm-actions">
+                        <button type="button" data-action="retry-failed" disabled>${escapeHtml(message('retryFailed'))}</button>
+                        <button type="button" data-action="download-all">${escapeHtml(message('downloadAll'))}</button>
+                        <button type="button" data-action="download-selected">${escapeHtml(message('downloadSelected'))}</button>
+                    </div>
                 </div>
                 <div class="tm-batch-summary" role="status" aria-live="polite"></div>
-                <label class="tm-select-row">
-                    <input type="checkbox" data-action="select-all">
-                    <span>${escapeHtml(message('selectAll'))}</span>
-                </label>
                 <div class="tm-list"></div>
             </div>
         `;
@@ -43,7 +53,7 @@ export function createMediaDialog({
         });
 
         modal.addEventListener('click', (event) => {
-            if (event.target === modal || event.target?.classList?.contains('tm-close')) {
+            if (event.target === modal || event.target?.closest?.('.tm-close')) {
                 closePostMediaModal();
                 return;
             }
@@ -68,6 +78,16 @@ export function createMediaDialog({
             if (isModalControlIntent(event.target, modalControls, 'retryFailed')) {
                 const activationToken = createUserActivationToken(event);
                 if (activationToken) downloadModalItems(false, activationToken, { retryOnly: true });
+                return;
+            }
+
+            const thumbButton = event.target?.closest?.('button.tm-thumb');
+            if (thumbButton && modal.contains(thumbButton)) {
+                // One click on a thumbnail downloads just that media item.
+                const activationToken = createUserActivationToken(event);
+                if (activationToken) {
+                    downloadModalItems(false, activationToken, { indexes: [Number(thumbButton.dataset.index)] });
+                }
                 return;
             }
 
@@ -97,6 +117,7 @@ export function createMediaDialog({
         const subtitle = modal.querySelector('.tm-modal-subtitle');
         const list = modal.querySelector('.tm-list');
 
+        modal.dataset.tmTheme = detectPageTheme();
         subtitle.textContent = `${message('postIdLabel')}: ${postInfo.postId}`;
         modal.querySelector('#tm-post-media-modal-title').textContent = message('modalTitle');
         for (const [action, key] of [
@@ -106,11 +127,12 @@ export function createMediaDialog({
         const close = modal.querySelector('.tm-close');
         close.title = message('close');
         close.setAttribute('aria-label', message('close'));
-        modal.querySelector('.tm-select-row span').textContent = message('selectAll');
+        modal.querySelector('.tm-select-label').textContent = message('selectAll');
         list.innerHTML = '';
 
         if (state.modalItems.length === 0) {
             list.innerHTML = `<div class="tm-empty">${escapeHtml(message('noMedia'))}</div>`;
+            syncSelectAllState();
             updateDownloadResults();
             return;
         }
@@ -124,18 +146,23 @@ export function createMediaDialog({
                 index: index + 1
             });
             const preview = buildModalItemPreviewMarkup(item);
+            const downloadLabel = `${message('downloadMedia')} · ${mediaLabel}`;
+            const openLabel = `${message('openPreview')} · ${mediaLabel}`;
 
             row.innerHTML = `
-                <div class="tm-check-cell">
-                    <input type="checkbox" data-index="${index}" ${item.selected ? 'checked' : ''}>
+                <div class="tm-thumb-wrap">
+                    <label class="tm-check-cell" title="${escapeHtml(mediaLabel)}">
+                        <input type="checkbox" data-index="${index}" aria-label="${escapeHtml(mediaLabel)}" ${item.selected ? 'checked' : ''}>
+                    </label>
+                    <button type="button" class="tm-thumb" data-action="download-one" data-index="${index}" title="${escapeHtml(downloadLabel)}" aria-label="${escapeHtml(downloadLabel)}">
+                        ${preview}
+                        <span class="tm-thumb-overlay" aria-hidden="true"><span class="tm-thumb-icon">${ICON_DOWNLOAD}</span></span>
+                    </button>
+                    <button type="button" class="tm-open" data-action="open-preview" data-index="${index}" title="${escapeHtml(openLabel)}" aria-label="${escapeHtml(openLabel)}">${ICON_OPEN}</button>
                 </div>
-                <div class="tm-preview">
-                    ${preview}
-                    <div>- ${escapeHtml(mediaLabel)} -</div>
+                <div class="tm-meta">
+                    <div class="tm-media-label">${escapeHtml(mediaLabel)}</div>
                     <div class="tm-download-status" data-download-index="${index}"></div>
-                </div>
-                <div class="tm-open-cell">
-                    <button type="button" class="tm-open" data-action="open-preview" data-index="${index}" title="${escapeHtml(message('openPreview'))}" aria-label="${escapeHtml(message('openPreview'))}">↗</button>
                 </div>
             `;
             const videoThumbnail = row.querySelector('.tm-video-thumbnail');
@@ -194,7 +221,7 @@ export function createMediaDialog({
                 <div class="tm-video-thumbnail" data-orientation="landscape">
                     <span class="tm-video-thumbnail-fallback">${escapeHtml(message('video'))}</span>
                     ${media}
-                    <span class="tm-video-play-badge" aria-hidden="true">▶</span>
+                    <span class="tm-video-play-badge" aria-hidden="true">${ICON_PLAY}${escapeHtml(message('video'))}</span>
                 </div>
             `;
         }
@@ -202,7 +229,7 @@ export function createMediaDialog({
         const image = validateMediaUrl(item?.previewUrl || item?.resolvedUrl, 'image');
         return image.ok
             ? `<img src="${escapeHtml(image.url)}" alt="">`
-            : `<div>${escapeHtml(message('photo'))}</div>`;
+            : `<span class="tm-thumb-placeholder">${escapeHtml(message('photo'))}</span>`;
     }
 
     function getVideoThumbnailLayout(videoWidth, videoHeight) {
@@ -238,6 +265,28 @@ export function createMediaDialog({
         } else {
             previewVideo.addEventListener('loadedmetadata', applyPreviewMetadata, { once: true });
         }
+    }
+
+    // Threads switches theme without a stable public hook, so read what the page
+    // actually paints and fall back to its known classes, then the OS preference.
+    function detectPageTheme() {
+        const parse = (color) => {
+            const match = String(color || '').match(/rgba?\(([^)]+)\)/i);
+            if (!match) return null;
+            const [r, g, b, a = 1] = match[1].split(/[\s,/]+/).filter(Boolean).map(Number);
+            if (![r, g, b, a].every(Number.isFinite) || a < 0.5) return null;
+            return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+        };
+        const root = document?.documentElement;
+        for (const element of [document?.body, root]) {
+            if (!element) continue;
+            const luminance = parse(window?.getComputedStyle?.(element)?.backgroundColor);
+            if (luminance != null) return luminance < 0.5 ? 'dark' : 'light';
+        }
+        const classes = root?.classList;
+        if (classes?.contains?.('__fb-dark-mode') || classes?.contains?.('dark') || root?.dataset?.theme === 'dark') return 'dark';
+        if (classes?.contains?.('__fb-light-mode') || classes?.contains?.('light') || root?.dataset?.theme === 'light') return 'light';
+        return window?.matchMedia?.('(prefers-color-scheme: dark)')?.matches ? 'dark' : 'light';
     }
 
     function escapeHtml(value) {
@@ -325,6 +374,8 @@ export function createMediaDialog({
         const selected = state.modalItems.filter((item) => item.selected).length;
         checkbox.checked = total > 0 && selected === total;
         checkbox.indeterminate = selected > 0 && selected < total;
+        const count = modal.querySelector('.tm-select-count');
+        if (count) count.textContent = total > 0 ? `${selected} / ${total}` : '';
     }
 
     function getModalDownloadItems(items, downloadAll) {
@@ -337,6 +388,7 @@ export function createMediaDialog({
             .forEach((button) => {
                 button.disabled = disabled;
             });
+        if (modal?.dataset) modal.dataset.tmBusy = disabled ? '1' : '0';
         const retry = modal?.querySelector?.('[data-action="retry-failed"]');
         if (retry) retry.disabled = disabled || !(state.batchResults || []).some(result =>
             result.status === 'failed' || result.status === 'not_found'

@@ -101,7 +101,7 @@ test('Chrome runtime translator reuses complete shared English and Traditional C
     assert.equal(english('downloadStarted', { filename: 'clip.mp4' }), 'Download started: clip.mp4');
     assert.equal(chinese('copyPostText'), '複製這則貼文文字');
     assert.equal(chinese('downloadStarted', { filename: 'clip.mp4' }), '已開始下載：clip.mp4');
-    assert.equal(unsupported('openMediaDownloader'), 'Open Threads Media Downloader');
+    assert.equal(unsupported('openMediaDownloader'), 'Open Threads Plugin');
     assert.equal(english('unknownRuntimeKey'), '[missing:unknownRuntimeKey]');
 });
 

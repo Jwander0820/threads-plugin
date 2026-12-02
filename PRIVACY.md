@@ -1,67 +1,55 @@
 # Threads Plugin Privacy Policy
 
-Last updated: 2026-12-01
+Last updated: 2026-12-02
 
-Threads Plugin provides user-invoked media download, post-text copy, and clean-link copy features for Threads. The extension has no developer-operated backend, analytics, advertising, or tracking. Processing is performed locally in the user's browser, subject to the user controls and necessary destinations described below.
+Threads Plugin provides user-invoked Threads media downloads, post-text copying, and clean-link copying in your browser. The extension has no developer-operated backend, analytics, advertising, or tracking.
 
-## Data handled
+## Data Handled
 
-After the user accepts the page-content disclosure, the extension may handle the following information from the currently open supported Threads page:
+Only after you consent to page-content processing does the extension handle post text, user-generated content, post links, the current route, public author names or identifiers, post codes, media URLs and types, DOM information required to display controls, and trusted click, pointer, scroll, and keyboard events needed to complete your actions on supported Threads pages.
 
-- post text and other user-generated website content;
-- post URLs and the current Threads route;
-- public author usernames or identifiers and post identifiers;
-- image and video URLs, media types, and DOM information needed to identify the selected post and place controls;
-- trusted click, pointer, scroll, and keyboard events needed to position controls and fulfill a user-requested action.
+The extension does not read Threads passwords, authentication cookies, payment information, or private-message content. The page runtime does not start on sensitive login, account, challenge, messages, OAuth, security, privacy, or settings routes.
 
-The extension does not read Threads passwords, authentication cookies, payment information, or direct-message content. Its page runtime remains off on login, account, challenge, direct-message, OAuth, security, privacy, and settings routes.
+Advanced network response capture requires separate opt-in consent and is off by default. It inspects only Threads GraphQL responses from the post-listing families: feed, post, profile, and search (account, messaging, and insights queries are excluded). A bounded same-page bridge returns validated post codes, media types and URLs, source routes, operation names, and random anti-replay protocol data to the isolated content context. Raw response bodies are not sent to the service worker, developer, or an external server.
 
-Advanced network-response capture requires a separate opt-in and is disabled by default. When enabled, a packaged MAIN-world script inspects only Threads GraphQL operations from the post-listing families (feed, post, profile, and search; account, messaging, and insights queries are excluded) on non-sensitive routes. A bounded same-page bridge sends validated post identifiers, media types and URLs, the source route, the operation name, and random replay-prevention protocol metadata to the extension's isolated content context. Raw response bodies are not forwarded to the extension service worker, the developer, or an external server.
+## Data Use and Sharing
 
-## How the data is used
+Data is used only for the extension's single purpose: the Threads post media downloads, post-text copies, or clean-link copies you request, plus local media ordering, post and route isolation, UI display, consent, and security restrictions. Threads Plugin does not sell data, use it for advertising, profiling, credit, or lending decisions, or make it available for human reading by the developer or anyone else.
 
-The handled data is used only to provide the extension's single purpose: user-requested Threads post media downloads and post text or clean-link copy tools. It is also used locally to preserve media ordering, prevent one post or route from borrowing another post's data, render controls, and enforce consent and security limits.
+The extension does not send page content or media records to the developer or unrelated analytics, advertising, or tracking services. When you request a download, Chrome makes the necessary HTTPS request to the selected media's original and approved Threads, Instagram, CDN Instagram, or FBCDN host. That host receives the ordinary request needed to return the file. When you click a download control and the open page does not hold that post's media address, the tab re-requests that post's own Threads page (the same page and origin as opening the post, at most once per post per 30 seconds, never on sensitive routes) and reads the media address locally; Threads receives one ordinary page request for a post you are already viewing. The browser may include existing Threads login cookies with this same-origin request. The extension does not read their values. There is no other external transmission.
 
-Threads Plugin does not sell user data, use it for advertising or profiling, use it to determine creditworthiness or lending eligibility, or allow the developer or another human to read it.
+## Storage and Retention
 
-## Necessary destinations and sharing
+`chrome.storage.local` stores only normalized feature, timing, and interface-language options, the last supported Threads document locale, and consent state. It does not store post text, media URLs, browsing history, cookies, credentials, analytics identifiers, or downloaded content.
 
-The extension does not send page content or media records to the developer or to an unrelated analytics, advertising, or tracking service.
+Parsed text, links, and media records may remain in the current tab's memory while the consented runtime is active. Media records are bound to their post code, capped in number, and kept across in-site navigation; post identity checks prevent old records from being used for another post. These records are cleared when consent is revoked, the runtime stops, including after entering a sensitive route, or the tab closes, and the extension does not persist them.
 
-Two user-requested actions necessarily place data outside the extension's in-tab memory, and one may send a request to Threads on the user's behalf:
+During downloads, chrome.storage.session temporarily stores each download ID and its owning tab, document, Threads origin and creation time, so the extension can check or cancel only its own downloads after a service-worker restart. These records contain no media URL, filename or file content and are removed during download cleanup or when the browser session ends. Batch results stay in tab memory and are cleared on route changes, batch-feature disablement or runtime shutdown.
 
-- **Download:** Chrome makes an HTTPS request to the selected media's existing approved Threads, Instagram, CDN Instagram, or FBCDN host. That host receives the normal request needed to return the file. Chrome may retain the media URL, filename, and download record, and the downloaded file remains according to the user's Chrome and operating-system settings.
-- **Copy:** the selected post text or clean link is written to the operating-system clipboard. It remains there according to the user's operating system or clipboard-manager settings.
-- **Media lookup:** when the user clicks a download control and the open page does not hold that post's media address, the tab re-requests that post's own Threads page (the same page the browser loads when the post is opened, on the same origin, at most once per post per 30 seconds, never on sensitive routes) and reads the media address from it locally. Threads receives an ordinary page request for a post the user is already viewing; nothing is sent to the developer or any other party. The browser may include existing Threads login cookies with this same-origin request. The extension does not read their values.
+Text or links you ask to copy are written to the operating-system clipboard and retained according to your operating system or clipboard-manager settings. Download URLs, filenames, Chrome download history, and downloaded files are retained according to Chrome and operating-system settings.
 
-No other transfer is performed by the extension. Raw GraphQL response bodies remain in the page context and are not sent through `chrome.runtime` messaging.
+## Control and Revocation
 
-## Storage and retention
+The extension remains dormant before consent. You may decline without repeated prompts, enable processing later from the settings page, disable advanced capture independently, or revoke all consent. After revocation, open Threads tabs stop the runtime, remove injected UI, stop the MAIN wrapper, remove the same-page bridge listener, and unregister future MAIN capture. Page processing remains off until you consent again.
 
-`chrome.storage.local` stores only normalized feature, timing, and interface-language options, the last supported Threads document locale, and consent state. It does not store post text, media URLs, browsing history, cookies, credentials, analytics identifiers, or downloaded file content.
+When advanced capture is disabled or all consent is revoked, the service worker also performs an authoritative stop in the MAIN world of every open tab. It immediately restores the fetch and XHR wrappers and permanently locks the controller for the current document, so page code or reinjection cannot restart capture. If you re-enable advanced capture in the same open tab, reload the tab or open a new document before capture can run again. General DOM tools continue to follow page-content consent independently.
 
-During downloads, `chrome.storage.session` temporarily stores the download ID and its owning tab, document, Threads origin and creation time. This lets the extension check or cancel only its own downloads after a service-worker restart. This metadata contains no media URL, filename or file content, and is removed during download cleanup or when the browser session ends. Per-item batch results remain only in the current tab's memory and are cleared on route changes, batch-feature disablement or runtime shutdown.
+## Sensitive Routes and Security Restrictions
 
-Parsed post text, links, and media records may remain in the current tab's memory while that tab's consented runtime is active. Route and post identity checks prevent stale records from being accepted for or used as a different route or post. In-memory records are cleared when consent is revoked, the runtime stops (including entry into a sensitive route), or the tab closes; they are never persisted by the extension. Copies and downloads have the separate retention described above.
-
-## User control
-
-The extension remains dormant before consent. Users may decline without repeated prompts, enable processing later from the options page, disable advanced capture independently, or revoke all consent. Revocation stops the runtime in open Threads tabs, removes injected UI, stops the current MAIN-world wrapper, removes the same-page bridge listener, unregisters future MAIN-world capture, and prevents future page processing until consent is granted again.
-
-Disabling advanced capture or revoking all consent also makes the service worker invoke a terminal MAIN-world revoke in each currently open tab: fetch/XHR wrappers are restored and the controller is permanently locked for that document, so page code or reinjection cannot restart capture. If advanced capture is enabled again in the same open tab, the user must reload it or open a new document; ordinary consented DOM tools remain independent of this per-document capture lock.
-
-## Security limits
-
-Download URLs must use HTTPS without embedded credentials or unexpected ports, use approved Threads/Instagram/CDN hosts and media file extensions, and pass validation again in the service worker. Capture accepts explicitly listed operation names or names matching permitted post-query families. Account, messaging and insights queries are excluded. Route, schema, record-count, payload-size, media-URL and replay checks also apply. The extension executes only packaged code and does not use remotely hosted JavaScript.
+Media download URLs must use HTTPS, contain no credentials or unexpected port, use an approved Threads, Instagram, or CDN host, and have an explicit media extension. The service worker validates them again. Capture accepts explicitly listed operation names or names matching permitted post-query families, excluding account, messaging and insights queries. It is also restricted by route, schema, record count, payload size, media URL, and replay checks. The extension runs only packaged code and uses no remote JavaScript.
 
 ## Chrome Web Store Limited Use
 
-Threads Plugin's use and handling of information received from Chrome extension APIs and supported Threads pages adheres to the [Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq/), including the Limited Use requirements. Information is used only to provide or improve the extension's disclosed single purpose, is not transferred except as necessary to provide that purpose or as otherwise permitted by the policy, is not used for personalized advertising, and is not made available for human reading.
+Threads Plugin's use and handling of information received from Chrome extension APIs and supported Threads pages adheres to the [Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq/), including its Limited Use requirements. Information is used only to provide or improve the disclosed single purpose, is not transferred except as necessary to provide that purpose or as otherwise permitted by the policy, is not used for personalized advertising, and is not made available for human reading.
 
-## Interactive demo website
+## Interactive Demo Website
 
-Demo replies and text pasted into the comparison field are processed in the page. The demo does not upload these entries or publish them to Threads. Copying a demo reply writes its full text, including concealed spoilers, to the operating-system clipboard. The comparison field receives only text the visitor enters or pastes. The site stores the chosen color theme in local storage. Confirming a demo download saves the sample image served by the site. A visit or image request exposes normal connection information, such as the IP address, to the hosting provider.
+Demo replies, other entries, and text pasted into the comparison field are used only for interaction and comparison on the current page. The demo does not upload them or publish replies to Threads.
 
-## Contact and changes
+When you press a copy button, the demo writes the selected text or link to the system clipboard. Copying a full reply includes spoiler text that has not been revealed. The comparison field receives only text you type or paste.
 
-Contact the maintainer through [GitHub Issues](https://github.com/Jwander0820/threads-plugin/issues). Do not include private post content, credentials, or other sensitive information in a public issue. Material policy changes will update this document's date and the project changelog.
+The demo reads your browser's language preference locally to show the Chinese or English version automatically; this choice is not stored. Your chosen color theme is saved in the browser's local site storage; clearing site data removes it. Confirming a demo download saves the sample image served by the site. Visiting the site or loading images exposes the normal connection information needed to deliver the page, such as your IP address, to the hosting provider.
+
+## Contact
+
+For questions, contact us through [GitHub Issues](https://github.com/Jwander0820/threads-plugin/issues). Do not include private post content, credentials, or other sensitive information in a public issue. Material policy changes will update this page's date and release notes.

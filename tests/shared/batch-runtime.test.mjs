@@ -295,3 +295,33 @@ test('missing media without a poster reconnects only through its exact IMG or VI
     assert.deepEqual(retried, ['https://cdninstagram.com/newly-resolved.jpg']);
     assert.deepEqual(result.counts, { success: 2, failed: 0, not_found: 0, cancelled: 0 });
 });
+
+test('a single-tile download only fetches that index and keeps other tiles retryable', async (t) => {
+    const { runtime, token } = await setup(t);
+    const items = [media(1), media(2), media(3)];
+    await runtime.testing.downloadModalItems(true, token(), {
+        items,
+        async downloadFn(item) { return !item.url.endsWith('item-2.jpg'); },
+        async delayFn() {}
+    });
+
+    const single = [];
+    const tile = await runtime.testing.downloadModalItems(false, token(), {
+        items: items.map(item => ({ ...item, selected: false })),
+        indexes: [2],
+        async downloadFn(item) { single.push(item.url); return true; },
+        async delayFn() {}
+    });
+    assert.deepEqual(single, ['https://cdninstagram.com/item-3.jpg']);
+    assert.deepEqual(tile.results.map(result => result.status), ['success']);
+
+    // The earlier failure of item 2 must survive the single-tile download.
+    const retried = [];
+    await runtime.testing.downloadModalItems(false, token(), {
+        retryOnly: true,
+        items,
+        async downloadFn(item) { retried.push(item.url); return true; },
+        async delayFn() {}
+    });
+    assert.deepEqual(retried, ['https://cdninstagram.com/item-2.jpg']);
+});

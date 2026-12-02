@@ -15,7 +15,7 @@ const required = [
     ['README.md', ['Threads Plugin 是一套 Threads 貼文內容工具', 'Tampermonkey', 'Chrome 擴充功能', 'npm.cmd run verify', 'PRIVACY.md']],
     ['docs/ARCHITECTURE.md', ['Scope and source-of-truth rule', 'Chrome execution worlds', 'Consent and data lifecycle', 'Build, test, and release flow', 'Security and maintenance invariants']],
     ['docs/TEST_MATRIX.md', ['Automated evidence', 'Security invariant evidence (S1–S18)', 'Local browser fixture evidence', 'Cross-platform functional matrix', 'Chrome privacy and lifecycle matrix', 'Store and production matrix', 'Completion boundary']],
-    ['PRIVACY.md', ['Data handled', 'Necessary destinations and sharing', 'operating-system clipboard', 'User control', 'Chrome Web Store Limited Use', 'Limited Use requirements']],
+    ['PRIVACY.md', ['Data Handled', 'Data Use and Sharing', 'operating-system clipboard', 'Control and Revocation', 'Chrome Web Store Limited Use', 'Limited Use requirements']],
     ['docs/SECURITY_REVIEW.md', ['Decision rule', 'Current decision:', 'Critical and High findings', 'Store policy alignment', 'Final Go checklist', 'NO-GO']],
     ['docs/permissions-justification.md', ['Single purpose', '`downloads`', '`storage`', '`scripting`', 'Host permissions']],
     ['docs/store-listing.md', ['簡短說明（zh-TW）', '詳細說明（zh-TW）', 'Privacy policy URL', 'Data usage mapping', 'Remote code', 'Reviewer test instructions', '440×280 small promotional tile', 'External submission preconditions']],

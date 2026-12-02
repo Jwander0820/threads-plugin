@@ -40,7 +40,7 @@
   "layoutRefreshLabel": { "message": "Layout refresh interval (ms)" },
   "backgroundScanLabel": { "message": "Background scan interval (ms)" },
   "horizontalCarouselLabel": { "message": "Ignore horizontal-only carousel scrolling" },
-  "saveSettings": { "message": "Save Settings" },
+  "autoSaveHint": { "message": "Changes are saved automatically" },
   "resetDefaults": { "message": "Restore Defaults" },
   "privacyPolicyLink": { "message": "Privacy Policy" },
   "sourceCodeLink": { "message": "Source Code" },
@@ -89,6 +89,10 @@
   "privacyContactHeading": { "message": "Contact" },
   "privacyContactBefore": { "message": "For questions, contact us through " },
   "privacyContactAfter": { "message": ". Do not include private post content, credentials, or other sensitive information in a public issue. Material policy changes will update this page's date and release notes." },
+  "privacyDemoHeading": { "message": "Interactive Demo Website" },
+  "privacyDemoP1": { "message": "Demo replies, other entries, and text pasted into the comparison field are used only for interaction and comparison on the current page. The demo does not upload them or publish replies to Threads." },
+  "privacyDemoP2": { "message": "When you press a copy button, the demo writes the selected text or link to the system clipboard. Copying a full reply includes spoiler text that has not been revealed. The comparison field receives only text you type or paste." },
+  "privacyDemoP3": { "message": "The demo reads your browser's language preference locally to show the Chinese or English version automatically; this choice is not stored. Your chosen color theme is saved in the browser's local site storage; clearing site data removes it. Confirming a demo download saves the sample image served by the site. Visiting the site or loading images exposes the normal connection information needed to deliver the page, such as your IP address, to the hosting provider." },
   "runtimeLocale": {
     "message": "en",
     "description": "Provides the Chrome UI locale used only when automatic mode has no Threads document locale."

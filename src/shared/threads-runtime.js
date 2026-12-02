@@ -157,6 +157,7 @@ export async function createThreadsRuntime({
         diagnostics: {
             observerCallbacks: 0,
             fullRefreshes: 0,
+            pausedPeriodicRefreshes: 0,
             networkPayloadParses: 0,
             routeTransitions: 0
         }
@@ -412,162 +413,519 @@ export async function createThreadsRuntime({
         }
 
         #${MODAL_ID} {
+            /* Light theme tokens; data-tm-theme="dark" swaps them to follow the page. */
+            --tm-bg: #ffffff;
+            --tm-surface: #f4f4f5;
+            --tm-tile: #ececee;
+            --tm-text: #0f0f10;
+            --tm-muted: #6b6b70;
+            --tm-border: rgba(0, 0, 0, 0.08);
+            --tm-border-strong: rgba(0, 0, 0, 0.16);
+            --tm-hover: rgba(0, 0, 0, 0.05);
+            --tm-accent: #0a84ff;
+            --tm-success: #1a7f37;
+            --tm-danger: #d1242f;
+            --tm-backdrop: rgba(15, 15, 16, 0.5);
+            --tm-shadow: 0 24px 80px rgba(0, 0, 0, 0.22), 0 2px 8px rgba(0, 0, 0, 0.08);
             position: fixed !important;
             inset: 0 !important;
             z-index: 2147483647 !important;
             display: flex !important;
             align-items: center !important;
             justify-content: center !important;
-            background: rgba(0, 0, 0, 0.46) !important;
-            color: #111 !important;
-            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+            padding: 16px !important;
+            box-sizing: border-box !important;
+            /* No backdrop blur: autoplaying feed videos behind it would force a
+               full-screen re-blur every frame and make the dialog sluggish. */
+            background: var(--tm-backdrop) !important;
+            color: var(--tm-text) !important;
+            color-scheme: light !important;
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif !important;
+            font-size: 14px !important;
+            line-height: 1.4 !important;
+            letter-spacing: 0 !important;
+            animation: tm-modal-fade 140ms ease-out !important;
+        }
+
+        #${MODAL_ID}[data-tm-theme="dark"] {
+            --tm-bg: #181818;
+            --tm-surface: #212121;
+            --tm-tile: #2a2a2a;
+            --tm-text: #f3f5f7;
+            --tm-muted: #9a9a9f;
+            --tm-border: rgba(255, 255, 255, 0.08);
+            --tm-border-strong: rgba(255, 255, 255, 0.18);
+            --tm-hover: rgba(255, 255, 255, 0.07);
+            --tm-accent: #3b9bff;
+            --tm-success: #4ac26b;
+            --tm-danger: #ff6b6b;
+            --tm-backdrop: rgba(0, 0, 0, 0.7);
+            --tm-shadow: 0 24px 80px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.04);
+            color-scheme: dark !important;
+        }
+
+        @keyframes tm-modal-fade {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        @keyframes tm-modal-rise {
+            from { opacity: 0; transform: translateY(8px) scale(0.985); }
+            to { opacity: 1; transform: none; }
         }
 
         #${MODAL_ID}[data-tm-hidden="1"] {
             display: none !important;
         }
 
+        #${MODAL_ID} *,
+        #${MODAL_ID} *::before,
+        #${MODAL_ID} *::after {
+            box-sizing: border-box !important;
+        }
+
+        #${MODAL_ID} button {
+            font-family: inherit !important;
+            letter-spacing: 0 !important;
+        }
+
+        #${MODAL_ID} button:focus-visible,
+        #${MODAL_ID} input:focus-visible {
+            outline: 2px solid var(--tm-accent) !important;
+            outline-offset: 2px !important;
+        }
+
+        #${MODAL_ID} svg {
+            display: block !important;
+            fill: none !important;
+            stroke: currentColor !important;
+            stroke-width: 2 !important;
+            stroke-linecap: round !important;
+            stroke-linejoin: round !important;
+            pointer-events: none !important;
+            flex: 0 0 auto !important;
+        }
+
         #${MODAL_ID} .tm-modal {
-            width: min(640px, calc(100vw - 24px)) !important;
-            max-height: min(720px, calc(100vh - 24px)) !important;
-            background: #f4f5f7 !important;
-            border-radius: 8px !important;
-            box-shadow: 0 18px 70px rgba(0, 0, 0, 0.45) !important;
+            width: min(680px, 100%) !important;
+            max-height: min(760px, calc(100vh - 32px)) !important;
+            background: var(--tm-bg) !important;
+            border: 1px solid var(--tm-border) !important;
+            border-radius: 20px !important;
+            box-shadow: var(--tm-shadow) !important;
             overflow: hidden !important;
             display: flex !important;
             flex-direction: column !important;
+            animation: tm-modal-rise 180ms cubic-bezier(0.2, 0.8, 0.2, 1) !important;
         }
 
+        /* Title centered; equal side columns keep it centered despite the close button. */
         #${MODAL_ID} .tm-modal-head {
-            position: relative !important;
-            padding: 12px 58px 10px !important;
+            display: grid !important;
+            grid-template-columns: 36px minmax(0, 1fr) 36px !important;
+            align-items: center !important;
+            gap: 12px !important;
+            padding: 14px 16px !important;
+        }
+
+        #${MODAL_ID} .tm-head-text {
+            grid-column: 2 !important;
+            min-width: 0 !important;
+            display: flex !important;
+            align-items: baseline !important;
+            justify-content: center !important;
+            flex-wrap: wrap !important;
+            gap: 2px 10px !important;
             text-align: center !important;
-            border-bottom: 1px solid rgba(0, 0, 0, 0.12) !important;
         }
 
         #${MODAL_ID} .tm-modal-title {
             font-size: 18px !important;
-            font-weight: 760 !important;
+            font-weight: 700 !important;
             line-height: 1.25 !important;
+            color: var(--tm-text) !important;
         }
 
+        /* The post ID stays in the DOM for diagnostics and tests, but is not shown. */
         #${MODAL_ID} .tm-modal-subtitle {
-            margin-top: 2px !important;
-            color: #3454d1 !important;
-            font-size: 14px !important;
-            user-select: text !important;
+            display: none !important;
         }
 
         #${MODAL_ID} .tm-close {
-            position: absolute !important;
-            top: 8px !important;
-            right: 12px !important;
-            width: 34px !important;
-            height: 34px !important;
+            grid-column: 3 !important;
+            width: 36px !important;
+            height: 36px !important;
+            display: grid !important;
+            place-items: center !important;
+            padding: 0 !important;
             border: 0 !important;
-            background: transparent !important;
-            color: #111 !important;
-            font-size: 32px !important;
-            line-height: 1 !important;
+            border-radius: 999px !important;
+            background: var(--tm-surface) !important;
+            color: var(--tm-text) !important;
+            cursor: pointer !important;
+            transition: background 120ms ease !important;
+        }
+
+        #${MODAL_ID} .tm-close:hover {
+            background: var(--tm-tile) !important;
+        }
+
+        #${MODAL_ID} .tm-close svg {
+            width: 18px !important;
+            height: 18px !important;
+        }
+
+        #${MODAL_ID} .tm-toolbar {
+            display: flex !important;
+            align-items: center !important;
+            justify-content: space-between !important;
+            flex-wrap: wrap !important;
+            gap: 10px 16px !important;
+            padding: 10px 22px 12px !important;
+            border-top: 1px solid var(--tm-border) !important;
+            border-bottom: 1px solid var(--tm-border) !important;
+        }
+
+        #${MODAL_ID} .tm-select-row {
+            display: inline-flex !important;
+            align-items: center !important;
+            gap: 10px !important;
+            min-height: 38px !important;
+            font-size: 15px !important;
+            font-weight: 600 !important;
+            color: var(--tm-text) !important;
+            cursor: pointer !important;
+            user-select: none !important;
+        }
+
+        #${MODAL_ID} .tm-select-count {
+            padding: 2px 8px !important;
+            border-radius: 999px !important;
+            background: var(--tm-surface) !important;
+            color: var(--tm-muted) !important;
+            font-size: 12px !important;
+            font-weight: 600 !important;
+            font-variant-numeric: tabular-nums !important;
+        }
+
+        #${MODAL_ID} .tm-select-count:empty {
+            display: none !important;
+        }
+
+        #${MODAL_ID} input[type="checkbox"] {
+            width: 20px !important;
+            height: 20px !important;
+            margin: 0 !important;
+            accent-color: var(--tm-accent) !important;
             cursor: pointer !important;
         }
 
         #${MODAL_ID} .tm-actions {
             display: flex !important;
             align-items: center !important;
-            justify-content: center !important;
-            gap: 14px !important;
-            padding: 10px 16px !important;
+            justify-content: flex-end !important;
             flex-wrap: wrap !important;
+            gap: 8px !important;
+            margin-left: auto !important;
         }
 
         #${MODAL_ID} .tm-actions button {
-            min-height: 34px !important;
-            border: 1px solid rgba(0, 0, 0, 0.28) !important;
-            border-radius: 4px !important;
-            padding: 6px 14px !important;
-            background: #fff !important;
-            color: #111 !important;
-            font-size: 15px !important;
+            min-height: 38px !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            border: 1px solid var(--tm-border-strong) !important;
+            border-radius: 10px !important;
+            padding: 0 16px !important;
+            background: transparent !important;
+            color: var(--tm-text) !important;
+            font-size: 14px !important;
+            font-weight: 600 !important;
+            line-height: 1 !important;
+            white-space: nowrap !important;
             cursor: pointer !important;
+            transition: background 120ms ease, opacity 120ms ease, transform 80ms ease !important;
+        }
+
+        #${MODAL_ID} .tm-actions button:hover:not(:disabled) {
+            background: var(--tm-hover) !important;
+        }
+
+        #${MODAL_ID} .tm-actions button:active:not(:disabled) {
+            transform: scale(0.97) !important;
+        }
+
+        #${MODAL_ID} .tm-actions button[data-action="download-selected"] {
+            border-color: var(--tm-text) !important;
+            background: var(--tm-text) !important;
+            color: var(--tm-bg) !important;
+        }
+
+        #${MODAL_ID} .tm-actions button[data-action="download-selected"]:hover:not(:disabled) {
+            background: var(--tm-text) !important;
+            opacity: 0.86 !important;
+        }
+
+        #${MODAL_ID} .tm-actions button[data-action="retry-failed"] {
+            border-color: transparent !important;
+            color: var(--tm-danger) !important;
+        }
+
+        /* Retry only matters after a failure; hide it rather than show a dead button. */
+        #${MODAL_ID} .tm-actions button[data-action="retry-failed"]:disabled {
+            display: none !important;
         }
 
         #${MODAL_ID} .tm-actions button:disabled {
-            opacity: 0.5 !important;
+            opacity: 0.45 !important;
             cursor: default !important;
         }
 
         #${MODAL_ID} .tm-batch-summary {
-            padding: 0 20px 10px !important;
+            padding: 10px 22px 0 !important;
+            color: var(--tm-muted) !important;
+            font-size: 12.5px !important;
+            text-align: left !important;
+        }
+
+        #${MODAL_ID} .tm-batch-summary:empty {
+            display: none !important;
+        }
+
+        #${MODAL_ID} .tm-list {
+            flex: 1 1 auto !important;
+            min-height: 0 !important;
+            overflow: auto !important;
+            overscroll-behavior: contain !important;
+            display: grid !important;
+            grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)) !important;
+            align-content: start !important;
+            gap: 14px !important;
+            padding: 16px 22px 22px !important;
+        }
+
+        #${MODAL_ID} .tm-item {
+            min-width: 0 !important;
+            display: flex !important;
+            flex-direction: column !important;
+            gap: 8px !important;
+        }
+
+        #${MODAL_ID} .tm-thumb-wrap {
+            position: relative !important;
+            aspect-ratio: 1 / 1 !important;
+            border-radius: 14px !important;
+            overflow: hidden !important;
+            background: var(--tm-tile) !important;
+            box-shadow: inset 0 0 0 1px var(--tm-border) !important;
+            transition: box-shadow 120ms ease !important;
+        }
+
+        #${MODAL_ID} .tm-item:has(.tm-check-cell input:checked) .tm-thumb-wrap {
+            box-shadow: 0 0 0 2px var(--tm-bg), 0 0 0 4px var(--tm-accent) !important;
+        }
+
+        #${MODAL_ID} .tm-thumb {
+            position: absolute !important;
+            inset: 0 !important;
+            width: 100% !important;
+            height: 100% !important;
+            display: block !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            border: 0 !important;
+            border-radius: inherit !important;
+            background: transparent !important;
+            color: var(--tm-muted) !important;
+            cursor: pointer !important;
+            overflow: hidden !important;
+        }
+
+        #${MODAL_ID} .tm-thumb:focus-visible {
+            outline-offset: -3px !important;
+        }
+
+        #${MODAL_ID} .tm-thumb > img,
+        #${MODAL_ID} .tm-thumb .tm-video-thumbnail {
+            position: absolute !important;
+            inset: 0 !important;
+            width: 100% !important;
+            height: 100% !important;
+            max-width: none !important;
+            max-height: none !important;
+            object-fit: cover !important;
+            transition: transform 220ms ease !important;
+        }
+
+        #${MODAL_ID} .tm-thumb-placeholder {
+            position: absolute !important;
+            inset: 0 !important;
+            display: grid !important;
+            place-items: center !important;
             font-size: 13px !important;
-            text-align: center !important;
+        }
+
+        #${MODAL_ID} .tm-thumb:hover > img,
+        #${MODAL_ID} .tm-thumb:hover .tm-video-thumbnail {
+            transform: scale(1.04) !important;
+        }
+
+        #${MODAL_ID} .tm-thumb-overlay {
+            position: absolute !important;
+            inset: 0 !important;
+            z-index: 3 !important;
+            display: grid !important;
+            place-items: center !important;
+            background: rgba(0, 0, 0, 0.38) !important;
+            opacity: 0 !important;
+            transition: opacity 140ms ease !important;
+            pointer-events: none !important;
+        }
+
+        #${MODAL_ID} .tm-thumb-icon {
+            width: 46px !important;
+            height: 46px !important;
+            display: grid !important;
+            place-items: center !important;
+            border-radius: 999px !important;
+            background: rgba(255, 255, 255, 0.95) !important;
+            color: #0f0f10 !important;
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3) !important;
+            transform: scale(0.9) !important;
+            transition: transform 140ms ease !important;
+        }
+
+        #${MODAL_ID} .tm-thumb-icon svg {
+            width: 22px !important;
+            height: 22px !important;
+            stroke-width: 2.2 !important;
+        }
+
+        #${MODAL_ID} .tm-thumb:hover .tm-thumb-overlay,
+        #${MODAL_ID} .tm-thumb:focus-visible .tm-thumb-overlay {
+            opacity: 1 !important;
+        }
+
+        #${MODAL_ID} .tm-thumb:hover .tm-thumb-icon,
+        #${MODAL_ID} .tm-thumb:focus-visible .tm-thumb-icon {
+            transform: scale(1) !important;
+        }
+
+        #${MODAL_ID}[data-tm-busy="1"] .tm-thumb {
+            cursor: progress !important;
+        }
+
+        #${MODAL_ID}[data-tm-busy="1"] .tm-thumb-overlay {
+            opacity: 0 !important;
+        }
+
+        @media (hover: none) {
+            #${MODAL_ID} .tm-thumb-overlay {
+                inset: auto 8px 8px auto !important;
+                background: transparent !important;
+                opacity: 1 !important;
+            }
+
+            #${MODAL_ID} .tm-thumb-icon {
+                width: 32px !important;
+                height: 32px !important;
+                transform: none !important;
+            }
+
+            #${MODAL_ID} .tm-thumb-icon svg {
+                width: 16px !important;
+                height: 16px !important;
+            }
+        }
+
+        #${MODAL_ID} .tm-check-cell,
+        #${MODAL_ID} .tm-open {
+            position: absolute !important;
+            top: 8px !important;
+            z-index: 4 !important;
+            width: 34px !important;
+            height: 34px !important;
+            display: grid !important;
+            place-items: center !important;
+            border-radius: 10px !important;
+            background: rgba(0, 0, 0, 0.55) !important;
+            box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.22), 0 2px 8px rgba(0, 0, 0, 0.28) !important;
+            backdrop-filter: blur(8px) !important;
+        }
+
+        #${MODAL_ID} .tm-check-cell {
+            left: 8px !important;
+            cursor: pointer !important;
+        }
+
+        #${MODAL_ID} .tm-open {
+            right: 8px !important;
+            padding: 0 !important;
+            border: 0 !important;
+            color: #ffffff !important;
+            cursor: pointer !important;
+            transition: background 120ms ease, transform 80ms ease !important;
+        }
+
+        #${MODAL_ID} .tm-open:hover {
+            background: rgba(0, 0, 0, 0.78) !important;
+        }
+
+        #${MODAL_ID} .tm-open:active {
+            transform: scale(0.94) !important;
+        }
+
+        #${MODAL_ID} .tm-open svg {
+            width: 17px !important;
+            height: 17px !important;
+            stroke-width: 2.2 !important;
+        }
+
+        #${MODAL_ID} .tm-meta {
+            min-width: 0 !important;
+            display: flex !important;
+            flex-direction: column !important;
+            gap: 2px !important;
+            padding: 0 2px !important;
+        }
+
+        #${MODAL_ID} .tm-media-label {
+            color: var(--tm-text) !important;
+            font-size: 13px !important;
+            font-weight: 600 !important;
+            white-space: nowrap !important;
+            overflow: hidden !important;
+            text-overflow: ellipsis !important;
         }
 
         #${MODAL_ID} .tm-download-status {
-            font-size: 13px !important;
-            color: #333 !important;
+            display: flex !important;
+            align-items: center !important;
+            gap: 6px !important;
+            color: var(--tm-muted) !important;
+            font-size: 12px !important;
+        }
+
+        #${MODAL_ID} .tm-download-status:empty {
+            display: none !important;
+        }
+
+        #${MODAL_ID} .tm-download-status::before {
+            content: "" !important;
+            width: 7px !important;
+            height: 7px !important;
+            flex: 0 0 auto !important;
+            border-radius: 999px !important;
+            background: currentColor !important;
+        }
+
+        #${MODAL_ID} .tm-download-status[data-status="success"] {
+            color: var(--tm-success) !important;
         }
 
         #${MODAL_ID} .tm-download-status[data-status="failed"],
         #${MODAL_ID} .tm-download-status[data-status="not_found"] {
-            color: #a32222 !important;
-        }
-
-        #${MODAL_ID} .tm-select-row {
-            display: flex !important;
-            align-items: center !important;
-            gap: 10px !important;
-            padding: 0 22px 10px !important;
-            font-size: 22px !important;
-            font-weight: 760 !important;
-        }
-
-        #${MODAL_ID} input[type="checkbox"] {
-            width: 28px !important;
-            height: 28px !important;
-            cursor: pointer !important;
-        }
-
-        #${MODAL_ID} .tm-list {
-            overflow: auto !important;
-            padding: 0 20px 20px !important;
-        }
-
-        #${MODAL_ID} .tm-item {
-            min-height: 118px !important;
-            display: grid !important;
-            grid-template-columns: 58px 1fr 38px !important;
-            gap: 0 !important;
-            border: 1px solid rgba(0, 0, 0, 0.32) !important;
-            border-radius: 8px !important;
-            overflow: hidden !important;
-            background: #f8f9fb !important;
-            margin-bottom: 8px !important;
-        }
-
-        #${MODAL_ID} .tm-check-cell {
-            background: #ddd !important;
-            border-right: 1px solid rgba(0, 0, 0, 0.28) !important;
-            display: flex !important;
-            align-items: center !important;
-            justify-content: center !important;
-        }
-
-        #${MODAL_ID} .tm-preview {
-            min-height: 118px !important;
-            display: flex !important;
-            align-items: center !important;
-            justify-content: center !important;
-            flex-direction: column !important;
-            gap: 8px !important;
-            padding: 8px !important;
-            font-size: 18px !important;
-        }
-
-        #${MODAL_ID} .tm-preview > img {
-            max-width: 140px !important;
-            max-height: 86px !important;
-            object-fit: contain !important;
+            color: var(--tm-danger) !important;
         }
 
         #${MODAL_ID} .tm-video-thumbnail {
@@ -575,9 +933,7 @@ export async function createThreadsRuntime({
             width: min(var(--tm-video-thumbnail-width, 168px), 100%) !important;
             aspect-ratio: var(--tm-video-aspect-ratio, 16 / 9) !important;
             overflow: hidden !important;
-            border-radius: 7px !important;
             background: #202124 !important;
-            box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12) !important;
         }
 
         #${MODAL_ID} .tm-video-thumbnail[data-orientation="portrait"] {
@@ -612,41 +968,71 @@ export async function createThreadsRuntime({
         #${MODAL_ID} .tm-video-play-badge {
             position: absolute !important;
             z-index: 2 !important;
-            left: 50% !important;
-            top: 50% !important;
-            width: 34px !important;
-            height: 34px !important;
-            display: grid !important;
-            place-items: center !important;
-            border: 1px solid rgba(255, 255, 255, 0.82) !important;
+            left: 10px !important;
+            bottom: 10px !important;
+            height: 24px !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            gap: 4px !important;
+            padding: 0 8px !important;
             border-radius: 999px !important;
-            background: rgba(0, 0, 0, 0.58) !important;
+            background: rgba(0, 0, 0, 0.62) !important;
             color: #fff !important;
-            font-size: 15px !important;
+            font-size: 11px !important;
+            font-weight: 600 !important;
             line-height: 1 !important;
-            transform: translate(-50%, -50%) !important;
             pointer-events: none !important;
         }
 
-        #${MODAL_ID} .tm-open-cell {
-            display: flex !important;
-            align-items: flex-start !important;
-            justify-content: center !important;
-            padding-top: 12px !important;
-        }
-
-        #${MODAL_ID} .tm-open {
-            border: 0 !important;
-            background: transparent !important;
-            font-size: 24px !important;
-            cursor: pointer !important;
+        #${MODAL_ID} .tm-video-play-badge svg {
+            width: 10px !important;
+            height: 10px !important;
+            fill: currentColor !important;
+            stroke: none !important;
         }
 
         #${MODAL_ID} .tm-empty {
-            padding: 36px 24px !important;
+            grid-column: 1 / -1 !important;
+            padding: 48px 24px !important;
             text-align: center !important;
-            color: #333 !important;
-            font-size: 16px !important;
+            color: var(--tm-muted) !important;
+            font-size: 14px !important;
+        }
+
+        @media (max-width: 520px) {
+            #${MODAL_ID} {
+                padding: 8px !important;
+            }
+
+            #${MODAL_ID} .tm-list {
+                grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)) !important;
+                gap: 10px !important;
+                padding: 14px 14px 18px !important;
+            }
+
+            #${MODAL_ID} .tm-toolbar,
+            #${MODAL_ID} .tm-batch-summary {
+                padding-left: 14px !important;
+                padding-right: 14px !important;
+            }
+
+            #${MODAL_ID} .tm-actions {
+                width: 100% !important;
+                justify-content: stretch !important;
+            }
+
+            #${MODAL_ID} .tm-actions button {
+                flex: 1 1 auto !important;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            #${MODAL_ID},
+            #${MODAL_ID} .tm-modal,
+            #${MODAL_ID} * {
+                animation: none !important;
+                transition: none !important;
+            }
         }
 
         #${TOAST_ID} {
@@ -3747,7 +4133,19 @@ export async function createThreadsRuntime({
             taskOccurrence: getDownloadTaskOccurrence(item, index, sourceItems),
             key: getDownloadTaskKey(item, index, sourceItems)
         }));
-        const items = options.retryOnly ? indexedItems : getModalDownloadItems(indexedItems, downloadAll);
+        // `indexes` downloads specific tiles (a click on one thumbnail) while
+        // keeping the other tiles' earlier outcomes visible and retryable.
+        const onlyIndexes = !options.retryOnly && Array.isArray(options.indexes)
+            ? new Set(options.indexes.map(Number))
+            : null;
+        const items = options.retryOnly
+            ? indexedItems
+            : (onlyIndexes
+                ? indexedItems.filter(item => onlyIndexes.has(item.taskIndex))
+                : getModalDownloadItems(indexedItems, downloadAll));
+        const keptResults = onlyIndexes
+            ? state.batchResults.filter(result => !items.some(item => item.key === result.key))
+            : [];
         const previousResults = options.retryOnly ? state.batchResults.slice() : [];
         const retryKeys = new Set(previousResults.filter(result =>
             result.status === 'failed' || result.status === 'not_found'
@@ -3761,7 +4159,7 @@ export async function createThreadsRuntime({
         const controller = new AbortController();
         state.batchController = controller;
         state.batchDownloadInProgress = true;
-        if (!options.retryOnly) state.batchResults = [];
+        if (!options.retryOnly) state.batchResults = keptResults.slice();
         setBatchDownloadButtonsDisabled(true);
         updateDownloadResults();
         const downloadFn = options.downloadFn || downloadItem;
@@ -3795,7 +4193,7 @@ export async function createThreadsRuntime({
                 delay: delayFn,
                 onResult(_result, results) {
                     if (!isActive()) return;
-                    state.batchResults = results;
+                    state.batchResults = keptResults.length ? [...keptResults, ...results] : results;
                     updateDownloadResults();
                 }
             });
@@ -4295,6 +4693,11 @@ export async function createThreadsRuntime({
         return uninstall;
     }
 
+    function isInsidePluginOverlay(node) {
+        const element = node?.nodeType === Node.ELEMENT_NODE ? node : node?.parentElement;
+        return Boolean(element?.closest?.(`#${MODAL_ID}, #${TOAST_ID}`));
+    }
+
     function initObserver() {
         if (!document.body) {
             state.initObserverTimer = window.setTimeout(initObserver, 100);
@@ -4304,6 +4707,10 @@ export async function createThreadsRuntime({
         const observer = new window.MutationObserver((mutations) => {
             state.diagnostics.observerCallbacks += 1;
             const requiresRefresh = mutations.some((mutation) => {
+                // Changes inside our own dialog or toast (checkbox counts, download
+                // status, thumbnails) never affect page media; rescanning the whole
+                // page for them made every click in the open dialog lag.
+                if (isInsidePluginOverlay(mutation.target)) return false;
                 if (mutation.type === 'attributes') return true;
 
                 const changedNodes = [
@@ -4338,12 +4745,28 @@ export async function createThreadsRuntime({
         scanInlineScriptsForVideoUrls();
     }
 
+    function isPostMediaModalOpen() {
+        const modal = document?.getElementById?.(MODAL_ID);
+        return Boolean(modal && modal.dataset?.tmHidden !== '1');
+    }
+
+    // Timed full scans pause while the media dialog is open so clicks in it stay
+    // responsive. The MutationObserver still refreshes on real page changes, and
+    // a refresh-driven rescan resumes on the next tick after the dialog closes.
+    function runPeriodicRefresh(options) {
+        if (isPostMediaModalOpen()) {
+            state.diagnostics.pausedPeriodicRefreshes += 1;
+            return;
+        }
+        refreshButtons(options);
+    }
+
     function startBackgroundScanInterval() {
         if (state.backgroundScanIntervalId) {
             window.clearInterval(state.backgroundScanIntervalId);
         }
 
-        state.backgroundScanIntervalId = window.setInterval(refreshButtons, getBackgroundScanIntervalMs());
+        state.backgroundScanIntervalId = window.setInterval(() => runPeriodicRefresh(), getBackgroundScanIntervalMs());
     }
 
     function initRefreshListeners() {
@@ -4352,7 +4775,7 @@ export async function createThreadsRuntime({
             window.clearInterval(state.uiRefreshIntervalId);
         }
         state.uiRefreshIntervalId = window.setInterval(
-            () => refreshButtons({ scanNetwork: false }),
+            () => runPeriodicRefresh({ scanNetwork: false }),
             5000
         );
         startBackgroundScanInterval();

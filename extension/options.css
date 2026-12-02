@@ -42,6 +42,7 @@ button:disabled { cursor: default; opacity: .58; }
 button { border: 0; border-radius: 999px; padding: 11px 17px; background: #315fdb; color: white; font: inherit; font-weight: 750; cursor: pointer; }
 button.secondary { border: 1px solid #d5d0c7; background: transparent; color: #333; }
 button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid #4c7dff; outline-offset: 3px; }
+.autosave-hint { color: #777; font-size: .88rem; }
 .save-status { color: #315fdb; font-weight: 700; }
 footer { display: flex; gap: 9px; justify-content: center; padding: 22px; color: #777; }
 footer a { color: inherit; }
@@ -58,6 +59,8 @@ dialog form { padding: 26px; }
   select { background: #111; color: #eee; border-color: #444; }
   button { background: #6d92ff; color: #081027; }
   button.secondary { color: #eee; border-color: #444; }
+  .autosave-hint { color: #9a9a9a; }
+  .save-status { color: #8eabff; }
   dialog { background: #151923; color: #f3f6fc; border-color: #2b3241; }
 }
 

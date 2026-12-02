@@ -40,7 +40,7 @@
   "layoutRefreshLabel": { "message": "版面刷新間隔（ms）" },
   "backgroundScanLabel": { "message": "背景掃描間隔（ms）" },
   "horizontalCarouselLabel": { "message": "忽略只有橫向輪播的捲動" },
-  "saveSettings": { "message": "儲存設定" },
+  "autoSaveHint": { "message": "變更會自動儲存" },
   "resetDefaults": { "message": "還原預設值" },
   "privacyPolicyLink": { "message": "隱私權政策" },
   "sourceCodeLink": { "message": "原始碼" },
@@ -89,6 +89,10 @@
   "privacyContactHeading": { "message": "聯絡方式" },
   "privacyContactBefore": { "message": "問題可透過 " },
   "privacyContactAfter": { "message": " 聯絡。請勿在公開 issue 放入私人貼文內容、憑證或其他敏感資訊。政策有重大變更時，會更新本頁日期與版本說明。" },
+  "privacyDemoHeading": { "message": "使用展示網站時" },
+  "privacyDemoP1": { "message": "你在展示頁發送的模擬留言、輸入或貼到測試框的內容，只用於目前頁面的互動與比對。展示頁不會上傳這些內容，也不會將留言發佈到 Threads。" },
+  "privacyDemoP2": { "message": "按下複製按鈕時，展示頁會將你選擇的文字或連結寫入系統剪貼簿。複製整則留言會包含尚未揭曉的劇透文字。測試框只會取得你輸入或主動貼上的內容。" },
+  "privacyDemoP3": { "message": "展示頁會在本機讀取瀏覽器的語言偏好，自動顯示中文或英文版本，這項判斷不會被儲存。你切換的深淺色偏好會儲存在瀏覽器的本機網站儲存空間，清除網站資料即可移除。確認下載示範圖片時，瀏覽器會儲存本站提供的範例圖檔。瀏覽網站或載入圖片時，代管服務會收到傳送網頁所需的一般連線資訊，例如 IP 位址。" },
   "runtimeLocale": {
     "message": "zh-TW",
     "description": "只在自動模式尚未取得 Threads 文件語系時提供 Chrome 介面語系回退。"
