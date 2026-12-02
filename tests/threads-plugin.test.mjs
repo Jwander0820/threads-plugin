@@ -16,6 +16,7 @@ const {
     findPostContext,
     findShareSvgFromEvent,
     getModalDownloadItems,
+    getShareContextInvalidReason,
     getVideoThumbnailLayout,
     inspectResponse,
     installNetworkHooks,
@@ -429,6 +430,35 @@ test('new share sheet accepts the 80px-wide native copy-link action', () => {
         bottom: 639,
         left: 726
     }, 950, 1064), false);
+});
+
+test('share context expiry only bounds the wait for the share sheet', () => {
+    const routeKey = 'route-A';
+    const expiresAt = 1000;
+    const pending = { cleanUrl: 'https://www.threads.com/@a/post/P', routeKey, expiresAt, menuContainer: null };
+
+    assert.equal(getShareContextInvalidReason(pending, routeKey, expiresAt - 1), '');
+    assert.equal(getShareContextInvalidReason(pending, routeKey, expiresAt), 'expired');
+
+    const menuContainer = { isConnected: true, contains: () => true };
+    const cleanItem = { isConnected: true, parentElement: 'parent' };
+    const attached = {
+        ...pending,
+        menuContainer,
+        nativeItem: { isConnected: true },
+        cleanItem,
+        menuItemParent: 'parent'
+    };
+    assert.equal(getShareContextInvalidReason(attached, routeKey, expiresAt + 60000), '');
+    assert.equal(getShareContextInvalidReason(attached, 'route-B', expiresAt + 60000), 'route_change');
+    assert.equal(
+        getShareContextInvalidReason({ ...attached, menuContainer: { ...menuContainer, isConnected: false } }, routeKey, expiresAt + 60000),
+        'menu_closed'
+    );
+    assert.equal(
+        getShareContextInvalidReason({ ...attached, cleanItem: { ...cleanItem, isConnected: false } }, routeKey, expiresAt + 60000),
+        'clean_item_removed'
+    );
 });
 
 test('share context is detected when the click lands on the outer button', () => {

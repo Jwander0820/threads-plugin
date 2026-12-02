@@ -3069,7 +3069,10 @@ export async function createThreadsRuntime({
     function getShareContextInvalidReason(context, currentRouteKey = getMediaRouteKey(), now = Date.now()) {
         if (!context?.cleanUrl) return 'missing_context';
         if (context.routeKey !== currentRouteKey) return 'route_change';
-        if (now >= context.expiresAt) return 'expired';
+        // The timeout only bounds the wait for the share sheet to appear. Once
+        // the clean item is attached, the sheet's own lifecycle (closed, hidden,
+        // item removed, outside click, Escape, route change) ends the context.
+        if (now >= context.expiresAt && !context.menuContainer) return 'expired';
         if (context.menuContainer && !context.menuContainer.isConnected) return 'menu_closed';
         if (context.menuContainer && context.nativeItem && (
             !context.nativeItem.isConnected ||
@@ -3146,7 +3149,7 @@ export async function createThreadsRuntime({
             nativeItem: null,
             cleanItem: null,
             expiryTimer: window.setTimeout(() => {
-                if (state.pendingShareContext?.createdAt === createdAt) {
+                if (state.pendingShareContext?.createdAt === createdAt && !context.menuContainer) {
                     clearNativeShareContext('expired');
                 }
             }, SHARE_CONTEXT_TIMEOUT_MS),

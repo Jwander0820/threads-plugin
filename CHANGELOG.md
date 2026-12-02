@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- The "Original Link" action in the Threads share sheet no longer disappears 12 seconds after the sheet opens. The timeout now only limits the wait for the sheet to appear; once the action is shown it stays until the sheet closes, the route changes, or the user clicks outside or presses Escape. Previously the native "Copy link" shifted into its place, so a late click copied the tracking link.
+
 ### Changed
 
 - The privacy policy now states that it covers only the Chrome extension, not the Tampermonkey userscript. The demo website section is removed, so the packaged page, `PRIVACY.md`, and both demo-site privacy pages show the same extension-only policy.

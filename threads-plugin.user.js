@@ -4525,7 +4525,7 @@
     function getShareContextInvalidReason(context, currentRouteKey = getMediaRouteKey(), now = Date.now()) {
       if (!context?.cleanUrl) return "missing_context";
       if (context.routeKey !== currentRouteKey) return "route_change";
-      if (now >= context.expiresAt) return "expired";
+      if (now >= context.expiresAt && !context.menuContainer) return "expired";
       if (context.menuContainer && !context.menuContainer.isConnected) return "menu_closed";
       if (context.menuContainer && context.nativeItem && (!context.nativeItem.isConnected || !context.menuContainer.contains?.(context.nativeItem))) return "native_item_removed";
       if (context.menuContainer && context.cleanItem && (!context.cleanItem.isConnected || context.cleanItem.parentElement !== context.menuItemParent || !context.menuContainer.contains?.(context.cleanItem))) return "clean_item_removed";
@@ -4579,7 +4579,7 @@
         nativeItem: null,
         cleanItem: null,
         expiryTimer: window.setTimeout(() => {
-          if (state.pendingShareContext?.createdAt === createdAt) {
+          if (state.pendingShareContext?.createdAt === createdAt && !context.menuContainer) {
             clearNativeShareContext("expired");
           }
         }, SHARE_CONTEXT_TIMEOUT_MS),
