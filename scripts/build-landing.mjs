@@ -105,6 +105,8 @@ export async function renderLandingPrivacyPages() {
 // table, so both share one layout. A Chinese string without a translation (or a
 // translation nobody uses any more) fails the build instead of shipping silently.
 export const LANDING_EN_OUTPUT = resolve(LANDING_ROOT, 'en', 'index.html');
+// Public origin of the demo site (docs/landing is its root). Used for social previews.
+export const SITE_ORIGIN = 'https://threads-plugin.jwander.net';
 const CJK = /[　-〿一-鿿＀-￯]/;
 const SCRIPT_BLOCK = /<script[\s\S]*?<\/script>/g;
 const TRANSLATED_ATTRIBUTES = /(\s(?:aria-label|title|alt|placeholder|content|data-joke)=")([^"]*)(")/g;
@@ -132,9 +134,12 @@ export async function renderEnglishLanding() {
     };
 
     let html = replaceRequired(source, '<html lang="zh-Hant" data-other-lang="en/">', '<html lang="en" data-other-lang="../">');
-    html = replaceRequired(html, 'hreflang="zh-Hant" href="./"', 'hreflang="zh-Hant" href="../"');
-    html = replaceRequired(html, 'hreflang="en" href="en/"', 'hreflang="en" href="./"');
-    html = replaceRequired(html, 'hreflang="x-default" href="./"', 'hreflang="x-default" href="../"');
+    html = replaceRequired(html, `<link rel="canonical" href="${SITE_ORIGIN}/">`, `<link rel="canonical" href="${SITE_ORIGIN}/en/">`);
+    html = replaceRequired(html, `<meta property="og:url" content="${SITE_ORIGIN}/">`, `<meta property="og:url" content="${SITE_ORIGIN}/en/">`);
+    html = replaceRequired(html, '/store-assets/og-zh.jpg"', '/store-assets/og-en.jpg"');
+    html = replaceRequired(html, '<meta property="og:locale" content="zh_TW">', '<meta property="og:locale" content="__EN_LOCALE__">');
+    html = replaceRequired(html, '<meta property="og:locale:alternate" content="en_US">', '<meta property="og:locale:alternate" content="zh_TW">');
+    html = replaceRequired(html, '__EN_LOCALE__', 'en_US');
     html = replaceRequired(html, 'href="landing.css"', 'href="../landing.css"');
     html = replaceRequired(html, 'src="landing.js"', 'src="../landing.js"');
     html = replaceRequired(html, 'src="lang-redirect.js"', 'src="../lang-redirect.js"');

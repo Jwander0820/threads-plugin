@@ -1,6 +1,6 @@
 # Chrome Web Store 上架資料草稿
 
-> 本檔提供可貼入 Chrome Web Store Developer Dashboard 的內容與 release gate。公開隱私政策 URL、必需圖片素材與最終 production ZIP 真實瀏覽器簽核皆已完成；送審前仍須在 Dashboard 核對帳號、privacy、distribution 與 reviewer instructions。
+> 本檔提供可貼入 Chrome Web Store Developer Dashboard 的內容與 release gate。公開隱私權政策 URL、必需圖片素材與最終 production ZIP 真實瀏覽器簽核皆已完成；送審前仍須在 Dashboard 核對帳號、privacy、distribution 與 reviewer instructions。
 
 ## Release gate metadata
 
@@ -30,7 +30,7 @@ Threads Plugin 在 Threads 貼文旁加入一組由使用者主動操作的匯�
 
 進階網路回應擷取是另一個預設關閉的選項，必須再次確認；只檢查動態、貼文、個人檔案與搜尋這幾類貼文列表的 Threads GraphQL 回應（帳號、訊息與洞察報告類排除），原始 response body 不會傳到 service worker、開發者或外部伺服器。使用者可獨立關閉進階擷取或撤銷全部同意；這會權威地終止並永久鎖定目前 document 的 MAIN controller，頁面程式或再次注入都無法重啟。若在同一既開分頁重新啟用進階擷取，必須 reload 或開啟新 document。
 
-Threads Plugin 沒有開發者後端、analytics、廣告或追蹤，不出售資料。使用者要求下載時，Chrome 會向所選媒體原有且已核准的 Threads／Instagram／CDN host 發出必要 HTTPS 請求；若目前頁面沒有該貼文的媒體位址，分頁會重新請求該貼文自己的 Threads 頁面一次（同來源、每則貼文 30 秒內最多一次、敏感路徑不發出）並在本機讀出位址；複製時，所選文字或連結會寫入作業系統剪貼簿。完整說明見公開隱私政策。
+Threads Plugin 沒有開發者後端、analytics、廣告或追蹤，不出售資料。使用者要求下載時，Chrome 會向所選媒體原有且已核准的 Threads／Instagram／CDN host 發出必要 HTTPS 請求；若目前頁面沒有該貼文的媒體位址，分頁會重新請求該貼文自己的 Threads 頁面一次（同來源、每則貼文 30 秒內最多一次、敏感路徑不發出）並在本機讀出位址；複製時，所選文字或連結會寫入作業系統剪貼簿。完整說明見公開隱私權政策。
 
 本擴充功能與 Meta、Instagram 或 Threads 無隸屬、背書或贊助關係。
 
@@ -44,7 +44,7 @@ Productivity
 
 套件回退語言：英文（`en`）；未提供其他地區翻譯時顯示英文名稱與摘要。
 
-Chrome 套件的首次內容處理同意提示、工具列小視窗、功能與隱私設定頁、動態狀態訊息、進階擷取確認視窗及 packaged 隱私政策皆提供繁體中文與英文。預設自動跟隨 Threads 文件語系，也可手動固定語言；其他語言回退英文，不需要切換或重啟 Chrome 介面語言。
+Chrome 套件的首次內容處理同意提示、工具列小視窗、功能與隱私設定頁、動態狀態訊息、進階擷取確認視窗及 packaged 隱私權政策皆提供繁體中文與英文。預設自動跟隨 Threads 文件語系，也可手動固定語言；其他語言回退英文，不需要切換或重啟 Chrome 介面語言。
 
 ### English localization copy
 

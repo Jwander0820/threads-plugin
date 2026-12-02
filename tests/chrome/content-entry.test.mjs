@@ -116,7 +116,7 @@ test('content bootstrap injects the active chrome.i18n runtime translator', asyn
         }
     });
 
-    assert.equal(runtimeOptions.message('copyCleanLink'), '複製這則貼文連結（去追蹤碼）');
+    assert.equal(runtimeOptions.message('copyCleanLink'), '複製原始連結（去除追蹤碼）');
     assert.equal(
         runtimeOptions.message('downloadRequested', { filename: 'photo.jpg' }),
         '已提出下載要求：photo.jpg'

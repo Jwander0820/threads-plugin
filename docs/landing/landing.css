@@ -54,7 +54,9 @@ h1 span { display: block; text-wrap: balance; }
 .byline strong, .byline small { display: block; }
 .byline small { color: var(--muted); margin-top: 2px; font-size: 12px; }
 #post-text { font-size: 15px; line-height: 1.6; padding-block: 12px; }
-.photo { display: block; width: 100%; height: auto;  border-radius: 6px; }
+/* 單張圖片不撐滿整欄，讓右側示範區更緊湊（Threads 桌面版的單圖也不會滿版）。 */
+.photo { display: block; width: 100%; height: auto; border-radius: 8px; }
+.post-media { width: min(100%, 400px); }
 .actions { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 0; padding-block: 5px; }
 .actions :is(a,button) { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 44px; padding: 3px 6px; border: 0; border-radius: 6px; background: transparent; color: var(--ink); cursor: pointer; font-size: 14px; font-weight: 650; }
 .actions :is(a,button):hover { color: var(--accent); background: #f5eee9; }
@@ -353,6 +355,12 @@ kbd { font: inherit; padding: 1px 4px; border: 1px solid var(--rule); border-rad
 .compose-tools { display:flex; align-items:center; flex-wrap:wrap; gap:clamp(6px,1vw,15px); }
 .compose-tools svg { width:19px; height:19px; stroke:currentColor; stroke-width:1.8; fill:none; stroke-linecap:round; stroke-linejoin:round; }
 .compose-more { border:1.5px solid; border-radius:50%; width:22px; height:22px; text-align:center; line-height:17px; }
+/* 彩蛋：裝飾用的圖示可以點，點多了會在底部被吐槽。 */
+.decor-tease { cursor:pointer; user-select:none; }
+.compose-tools .decor-tease:hover, .compose-foot small.decor-tease:hover, .compose-more.decor-tease:hover { color:var(--ink); }
+.compose-tease { flex:1; min-width:0; text-align:center; font-size:13px; line-height:1.5; color:var(--muted); opacity:0; transform:translateY(4px); transition:opacity .2s ease, transform .2s ease; }
+.compose-tease.show { opacity:1; transform:none; }
+@media (prefers-reduced-motion: reduce) { .compose-tease { transition:none; } }
 #reply-dialog .compose-foot button { background:var(--ink); color:white; }
 [data-theme=dark] #reply-dialog .compose-foot button { color:#111; }
 .reply-actions button[data-action=like][aria-pressed=true] svg { fill:currentColor; }
@@ -360,13 +368,15 @@ kbd { font: inherit; padding: 1px 4px; border: 1px solid var(--rule); border-rad
 #download-confirm .dialog-actions { justify-content: flex-end; margin-top: 22px; }
 #confirm-photo { border-radius: 8px; padding: 9px 14px; background: var(--ink); color: #fff; }
 [data-theme=dark] #confirm-photo { color: #161616; }
-.post .reply-row { padding: 18px 4px 12px; }
-.reply-row header { gap: 10px; min-height: 35px; }
-.reply-row header .face { flex-shrink: 0; }
+/* Like Threads: the avatar sits in its own column and spans the name and the first
+   line of text; the name aligns with the avatar's top and the text follows directly. */
+.post .reply-row { position: relative; padding: 16px 4px 12px 49px; }
+.reply-row header { gap: 8px; min-height: 0; line-height: 1.35; }
+.reply-row header .face { position: absolute; left: 4px; top: 16px; flex-shrink: 0; }
 .reply-row header strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .reply-row header small { white-space: nowrap; }
-.reply-row p { margin: 2px 0 3px 45px; line-height: 1.75; }
-.reply-actions { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 0; margin-left: 45px; max-width: 246px; padding-block: 2px; }
+.reply-row p { margin: 1px 0 2px; line-height: 1.6; }
+.reply-actions { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 0; max-width: 246px; padding-block: 2px; }
 .reply-actions button, .reply-actions button[data-action=like] { position: relative; isolation: isolate; justify-content: flex-start; width: 32px; max-width: 100%; min-width: 0; min-height: 36px; padding: 0; }
 .reply-actions :is(svg,img) { width: 20px; height: 20px; flex-shrink: 0; }
 .actions.reply-actions button:hover { background: transparent; }
@@ -389,7 +399,7 @@ kbd { font: inherit; padding: 1px 4px; border: 1px solid var(--rule); border-rad
 @media (pointer: coarse) {
   .reply-actions button { min-height: 44px; }
 }
-.reply-more { margin-left: auto; flex-shrink: 0; width: 32px; height: 35px; border: 0; border-radius: 8px; background: transparent; color: inherit; cursor: pointer; font: inherit; }
+.reply-more { margin-left: auto; flex-shrink: 0; width: 32px; height: 24px; margin-block: -3px; border: 0; border-radius: 8px; background: transparent; color: inherit; cursor: pointer; font: inherit; }
 .reply-more:hover { background: var(--rule); }
 #reply-menu { position: fixed; margin: 0; padding: 5px; width: 180px; border: 1px solid var(--rule); border-radius: 14px; background: #fff; color: #c5223e; box-shadow: 0 8px 24px #0002; }
 #delete-reply { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 44px; padding: 10px 12px; border: 0; border-radius: 9px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
@@ -408,10 +418,10 @@ kbd { font: inherit; padding: 1px 4px; border: 1px solid var(--rule); border-rad
 .tool-key > div { display:flex; flex-direction:column; align-items:stretch; padding:0; }
 .tool-key > div + div { border:0; }
 .tool-key > div > :is(.tool-icon,svg) { align-self:center; }
-.tool-key .tool-icon { display:grid; place-items:center; width:26px; height:26px; margin-bottom:18px; }
+.tool-key .tool-icon { display:grid; place-items:center; width:36px; height:36px; margin-bottom:20px; }
 .tool-key .tool-icon img { margin:0; }
-.tool-key :is(img,svg) { width:26px; height:26px; margin:0 0 18px; }
-.tool-key > div > :is(.tool-icon,svg) { box-sizing:content-box; padding:13px; border-radius:16px; background:var(--surface); border:1px solid var(--rule); }
+.tool-key :is(img,svg) { width:36px; height:36px; margin:0 0 20px; }
+.tool-key > div > :is(.tool-icon,svg) { box-sizing:content-box; padding:18px; border-radius:22px; background:var(--surface); border:1px solid var(--rule); }
 .tool-key strong { font:700 clamp(22px,2vw,28px)/1.3 var(--display); text-align:center; }
 .tool-key span { margin-top:10px; line-height:1.85; }
 /* 每個工具附一段實際會拿到的結果，讓差異一眼可見。 */
@@ -430,7 +440,8 @@ kbd { font: inherit; padding: 1px 4px; border: 1px solid var(--rule); border-rad
   .tool-key { grid-template-columns:1fr; gap:36px; }
   .tool-key > div { display:grid; grid-template-columns:auto minmax(0,1fr); gap:12px; align-items:center; }
   .tool-key > div > p:not(.specimen) { display:contents; }
-  .tool-key > div > :is(.tool-icon,svg) { margin:0; padding:9px; }
+  .tool-key > div > :is(.tool-icon,svg) { margin:0; padding:12px; border-radius:18px; }
+  .tool-key :is(img,svg), .tool-key .tool-icon { width:30px; height:30px; }
   .tool-key strong { text-align:start; }
   .tool-key > div > p > span, .tool-key .specimen { grid-column:1 / -1; margin:0; }
   .tool-key .specimen { padding-top:0; }

@@ -4,13 +4,28 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
-- Add a toolbar popup with one switch to enable or pause the extension on Threads, the four page-feature switches, and a link to the full settings. It replaces opening the options page directly from the toolbar button and needs no new permission.
+## [5.4.0] - 2026-12-02
+
+### Added
+
+- Toolbar popup with one switch to enable or pause the extension on Threads, the four page-feature switches, and a link to the full settings. It replaces opening the options page directly from the toolbar button and needs no new permission.
+- English demo page generated from the Chinese page and chosen automatically from the browser language. `PRIVACY.md` and both demo-site privacy pages are rendered from the extension's privacy policy so every copy stays identical; the policy now also covers the interactive demo website.
+- Social preview cards for the demo site, and two easter eggs (the reply dialog decorations and the share recipient search).
+
+### Changed
+
+- Redesign the media picker as a themed thumbnail grid that follows the page's light or dark theme; a thumbnail click downloads that item, and the open-preview button is clearly visible. The dialog title is now "Threads Plugin" and the post ID is hidden.
 - Restyle the options page to match the media picker: monochrome cards that follow the device theme, switches with feature icons instead of checkboxes, the consent state first, plain-language descriptions, and performance tuning moved into a collapsed Advanced section.
 - Options save as soon as they change, so the Save Settings button is gone; number fields save when they lose focus or Enter is pressed, and out-of-range values show their clamped stored value.
-- Restoring defaults on the options page now also turns advanced network capture off (its default) while keeping page-content consent, and the consent status no longer falls back to "Loading…" after any setting is saved, defaults are restored or the interface language changes.
-- Redesign the media picker as a themed thumbnail grid: follows the page's light or dark theme, a thumbnail click downloads that item, and a clear open-preview button. Clicks in the open picker no longer trigger full-page rescans, and timed scans pause while it is open.
-- Add an English demo page generated from the Chinese page that is chosen automatically from the browser language. Render `PRIVACY.md` and both demo-site privacy pages from the extension's privacy policy so every copy stays identical; the policy now also covers the interactive demo website.
-- Clarify eligible capture queries and browser-managed login cookies during media lookup. Document how the interactive demo handles visitor input, clipboard actions and theme preferences.
+- Use Taiwan-standard wording and consistent names across the plugin and demo site: "原始連結" (Original Link) for the tracking-free link, "下載面板" for the batch picker, "下載全部／下載選取項目" for its buttons and "隱私權政策".
+- Demo site: serve the demo photo as a 1000px WebP shown at a more compact size, align replies with the Threads layout, enlarge the feature icons, and match demo download filenames to the plugin's UTC timestamp format.
+- Clarify eligible capture queries and browser-managed login cookies during media lookup in the privacy policy.
+
+### Fixed
+
+- Clicks in the open media picker no longer trigger full-page rescans, which made selecting items lag, and timed scans pause while the picker is open.
+- Restoring defaults now also turns advanced network capture off (its default) while keeping page-content consent.
+- The options page consent status no longer falls back to "Loading…" after a setting is saved, defaults are restored or the interface language changes.
 
 ## [5.3.5] - 2026-11-12
 

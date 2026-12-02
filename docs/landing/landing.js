@@ -13,13 +13,14 @@ const MESSAGES = {
     pasteReplyText: '比對成功：留言內文。',
     pasteTooLong: '這裡是複製測試區，作文比賽請往隔壁棚！先貼一小段就好。',
     noRecipients: '沒有符合的示範收件人。',
+    weirdRecipient: '根本就沒有這種奇怪的收件人（惱',
     sharedWith: name => '模擬分享給「' + name + '」。對方已讀，正在籌小魚乾。',
     copyManually: '請手動複製下方已選取的內容。',
     copiedPostText: '已複製貼文內文。',
     copiedPostLink: '已複製貼文原始連結。',
     likedPost: '你喜歡這則示範貼文。', unliked: '已收回愛心。',
     repostedPost: '你已轉發這則示範貼文。', unreposted: '已撤回轉發。',
-    copiedCleanLink: '已複製原始連結。', copiedShareLink: '已複製分享短連結（含追蹤碼）。',
+    copiedCleanLink: '已複製原始連結（已去除追蹤碼）。', copiedShareLink: '已複製分享短連結（含追蹤碼）。',
     revealSpoiler: '顯示劇透', markSpoiler: '標示劇透', unmarkSpoiler: '取消標示為劇透',
     twoHours: '2 小時', justNow: '剛剛', you: '你',
     replyingTo: user => '正在回覆 @' + user,
@@ -40,7 +41,13 @@ const MESSAGES = {
     fetchFailed: '未能取得圖片，請再試一次。',
     itemFailed: '下載失敗，可重試',
     summaryFailed: '1 個項目失敗，可重試。',
-    selectFirst: '請先選取要下載的資源。'
+    selectFirst: '請先選取要下載的項目。',
+    decorTeases: [
+      '這些只是裝飾，展示頁沒做這麼多功能啦。',
+      '真的沒有彩蛋，別再點了。',
+      '……好啦你贏了，橘站長頒給你半包小魚乾 🐟',
+      '小魚乾已經發完了，明天請早。'
+    ]
   },
   en: {
     themeToLight: 'Switch to light mode', themeToDark: 'Switch to dark mode',
@@ -54,13 +61,14 @@ const MESSAGES = {
     pasteReplyText: 'Match: reply text.',
     pasteTooLong: "This is a copy test, not an essay contest! Try a short snippet first.",
     noRecipients: 'No demo recipients match.',
+    weirdRecipient: "There's no such weird recipient, okay?! (annoyed)",
     sharedWith: name => 'Pretend-shared with "' + name + '". Seen — they are already saving up dried fish.',
     copyManually: 'Please copy the selected text below manually.',
     copiedPostText: 'Post text copied.',
     copiedPostLink: 'Original post link copied.',
     likedPost: 'You liked this demo post.', unliked: 'Like removed.',
     repostedPost: 'You reposted this demo post.', unreposted: 'Repost undone.',
-    copiedCleanLink: 'Clean link copied.', copiedShareLink: 'Share short link copied (with tracking code).',
+    copiedCleanLink: 'Original link copied, tracking codes removed.', copiedShareLink: 'Share short link copied (with tracking code).',
     revealSpoiler: 'Reveal spoiler', markSpoiler: 'Mark as spoiler', unmarkSpoiler: 'Unmark spoiler',
     twoHours: '2h', justNow: 'Just now', you: 'You',
     replyingTo: user => 'Replying to @' + user,
@@ -81,7 +89,13 @@ const MESSAGES = {
     fetchFailed: 'Could not fetch the image. Please try again.',
     itemFailed: 'Failed — retry available',
     summaryFailed: '1 item failed — retry available.',
-    selectFirst: 'Select the media you want to download first.'
+    selectFirst: 'Select the media you want to download first.',
+    decorTeases: [
+      "These are just for show. The demo doesn't do all that.",
+      "Seriously, there's no easter egg here. Stop clicking.",
+      '…Fine, you win. The stationmaster awards you half a bag of dried fish 🐟',
+      'All out of dried fish. Come back tomorrow.'
+    ]
   }
 }[LANG];
 // 圖片與素材以這支程式所在的資料夾為準，/en/ 子頁也能找到。
@@ -149,7 +163,9 @@ const shareNote = document.querySelector('#share-note');
 function filterPeople() {
   const query = search.value.trim().toLowerCase();
   for (const person of people) person.hidden = !person.textContent.toLowerCase().includes(query);
-  shareNote.textContent = people.every(person => person.hidden) ? MESSAGES.noRecipients : '';
+  // 彩蛋：搜尋 114514 時換一句吐槽。
+  const noMatch = query.includes('114514') ? MESSAGES.weirdRecipient : MESSAGES.noRecipients;
+  shareNote.textContent = people.every(person => person.hidden) ? noMatch : '';
 }
 search.oninput = filterPeople;
 for (const person of people) {
@@ -298,6 +314,23 @@ function compose(row) {
   replyBody.focus();
 }
 document.querySelector('#reply').onclick = () => compose(null);
+
+// 彩蛋：回覆視窗裡的裝飾圖示每點三下吐槽一次，語氣一次比一次無奈。
+const composeTease = document.querySelector('#compose-tease');
+let decorClicks = 0;
+let teaseTimer;
+for (const decor of document.querySelectorAll('.compose-tools svg, .compose-more, .compose-foot small')) {
+  decor.classList.add('decor-tease');
+  decor.addEventListener('click', () => {
+    decorClicks += 1;
+    if (decorClicks % 3) return;
+    const lines = MESSAGES.decorTeases;
+    composeTease.textContent = lines[Math.min(decorClicks / 3, lines.length) - 1];
+    composeTease.classList.add('show');
+    clearTimeout(teaseTimer);
+    teaseTimer = setTimeout(() => composeTease.classList.remove('show'), 3600);
+  });
+}
 const replyMenu = document.querySelector('#reply-menu');
 let menuRow;
 let menuTrigger;
@@ -439,7 +472,7 @@ function formatDemoTimestamp(date) {
 }
 // 示範貼文標示為「2 小時」前發布。
 const demoTimestamp = formatDemoTimestamp(new Date(Date.now() - 2 * 60 * 60 * 1000));
-const demoFilename = postAuthor + '_' + demoTimestamp + '_THrEaDsp1U9iN_photo_01.jpg';
+const demoFilename = postAuthor + '_' + demoTimestamp + '_THrEaDsp1U9iN_photo_01.webp';
 document.querySelector('#demo-filename').textContent = demoFilename;
 confirmPhoto.download = demoFilename;
 function previewDownload() {

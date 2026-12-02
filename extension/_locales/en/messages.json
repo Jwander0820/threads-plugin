@@ -31,7 +31,7 @@
   "copyPostTextLabel": { "message": "Copy post text" },
   "batchMediaDownloadLabel": { "message": "Batch download panel" },
   "perMediaDownloadLabel": { "message": "Per-image download button" },
-  "copyOriginalLinkHint": { "message": "Adds a toolbar button that copies the post link without tracking codes" },
+  "copyOriginalLinkHint": { "message": "Adds a toolbar button that copies the original post link, with tracking codes removed" },
   "copyPostTextHint": { "message": "Adds a toolbar button that copies the full post text" },
   "batchMediaDownloadHint": { "message": "Open it from the post toolbar and pick the photos and videos to download" },
   "perMediaDownloadHint": { "message": "Shows a download button at the top-left when you hover over an image or video" },

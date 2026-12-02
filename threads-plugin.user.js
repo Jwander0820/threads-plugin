@@ -3,7 +3,7 @@
 // @name:zh-TW   Threads Plugin
 // @name:en      Threads Plugin
 // @namespace    https://github.com/Jwander0820
-// @version      5.3.5
+// @version      5.4.0
 // @description  Download images and videos from Threads posts, select media in batches, copy post text, and copy links with tracking parameters removed.
 // @description:zh-TW 為 Threads 貼文提供圖片與影片下載、批次資源選擇、貼文文字複製，以及去除追蹤碼的連結複製功能。
 // @description:en Download images and videos from Threads posts, select media in batches, copy post text, and copy links with tracking parameters removed.
@@ -1835,14 +1835,14 @@
   var en = Object.freeze({
     enabled: "On",
     disabled: "Off",
-    settingsReset: "Threads Media Downloader settings were reset to defaults.",
+    settingsReset: "Threads Plugin settings were reset to defaults.",
     optionPrompt: "{label}\nCurrent value: {milliseconds} ms\nRecommended range: {min}-{max} ms",
     optionUpdated: "{label} was set to {milliseconds} ms.",
     featureOptionMenu: "{mark} {label}: {state}",
     featureOptionToggled: "{label} is now {state}.",
     copyOriginalLinkOption: "Copy Original Link",
     copyPostTextOption: "Copy Post Text",
-    batchMediaDownloadOption: "Batch Media Download",
+    batchMediaDownloadOption: "Batch Download Panel",
     perMediaDownloadOption: "Per-image Download Button",
     hoverScanInterval: "Hover Scan Interval",
     layoutRefreshInterval: "Scroll/Resize Refresh Interval",
@@ -1850,12 +1850,12 @@
     intervalMenu: "Set {label}: {milliseconds} ms",
     ignoreHorizontalScrollMenu: "{mark} Ignore Horizontal Carousel Scrolling: {state}",
     ignoreHorizontalScrollToggled: "Ignore Horizontal Carousel Scrolling is now {state}.",
-    resetSettings: "Reset Threads Downloader Settings",
+    resetSettings: "Reset Threads Plugin Settings",
     postTextNotFound: "Could not find text for this post.",
     postTextCopied: "Post text copied to the clipboard.",
     copyFailed: "Could not copy to the clipboard. Please try again.",
     postLinkNotFound: "Could not find a link for this post.",
-    cleanLinkCopied: "Clean link copied to the clipboard.",
+    cleanLinkCopied: "Original link copied to the clipboard.",
     downloadRequested: "Download requested: {filename}",
     downloadStarted: "Download started: {filename}",
     downloadCompleted: "Download completed: {filename}",
@@ -1863,9 +1863,9 @@
     resolvingVideoUrl: "Resolving video URL...",
     videoUrlNotFound: "Could not get the video URL. Open the post or reload the page, then try again.",
     downloadMedia: "Download this Threads media",
-    cleanLinkMenuLabel: "Clean Link",
-    cleanLinkAction: "Copy link with tracking parameters removed",
-    copyCleanLink: "Copy Clean Link",
+    cleanLinkMenuLabel: "Original Link",
+    cleanLinkAction: "Copy the original link without tracking parameters",
+    copyCleanLink: "Copy Original Link",
     copyPostText: "Copy Post Text",
     openMediaDownloader: "Open Threads Plugin",
     modalTitle: "Threads Plugin",
@@ -1895,27 +1895,27 @@
   var zhTW = Object.freeze({
     enabled: "開啟",
     disabled: "關閉",
-    settingsReset: "Threads 媒體下載器設定已還原預設。",
+    settingsReset: "Threads Plugin 設定已還原預設。",
     optionPrompt: "{label}\n目前值：{milliseconds} ms\n建議範圍：{min}-{max} ms",
     optionUpdated: "{label} 已設定為 {milliseconds} ms。",
     featureOptionMenu: "{mark} {label}：{state}",
     featureOptionToggled: "{label}已{state}。",
     copyOriginalLinkOption: "複製原始連結",
     copyPostTextOption: "複製本文",
-    batchMediaDownloadOption: "下載圖片功能（批次）",
-    perMediaDownloadOption: "下載圖片功能（每張圖片左上角獨立下載）",
+    batchMediaDownloadOption: "批次下載面板",
+    perMediaDownloadOption: "單張下載按鈕（圖片左上角）",
     hoverScanInterval: "游標停留掃描間隔",
-    layoutRefreshInterval: "捲動／調整視窗大小刷新間隔",
+    layoutRefreshInterval: "捲動／調整視窗大小後的更新間隔",
     backgroundScanInterval: "背景完整掃描間隔",
     intervalMenu: "設定 {label}：{milliseconds} ms",
     ignoreHorizontalScrollMenu: "{mark} 忽略橫向輪播捲動：{state}",
     ignoreHorizontalScrollToggled: "忽略橫向輪播捲動已{state}。",
-    resetSettings: "還原 Threads 下載器預設設定",
+    resetSettings: "還原 Threads Plugin 預設設定",
     postTextNotFound: "找不到這則貼文的文字。",
     postTextCopied: "這則貼文的文字已複製到剪貼簿。",
     copyFailed: "無法複製到剪貼簿，請重試。",
     postLinkNotFound: "找不到這則貼文的連結。",
-    cleanLinkCopied: "已複製無追蹤碼連結。",
+    cleanLinkCopied: "已複製原始連結（已去除追蹤碼）。",
     downloadRequested: "已提出下載要求：{filename}",
     downloadStarted: "已開始下載：{filename}",
     downloadCompleted: "下載完成：{filename}",
@@ -1924,14 +1924,14 @@
     videoUrlNotFound: "無法取得影片網址，請點進該貼文或重新整理頁面後再試一次。",
     downloadMedia: "下載這個 Threads 媒體",
     cleanLinkMenuLabel: "原始連結",
-    cleanLinkAction: "複製去除追蹤碼的連結",
-    copyCleanLink: "複製這則貼文連結（去追蹤碼）",
+    cleanLinkAction: "複製去除追蹤碼的原始連結",
+    copyCleanLink: "複製原始連結（去除追蹤碼）",
     copyPostText: "複製這則貼文文字",
     openMediaDownloader: "開啟 Threads Plugin",
     modalTitle: "Threads Plugin",
     close: "關閉",
-    downloadSelected: "下載已選取的資源",
-    downloadAll: "下載所有資源",
+    downloadSelected: "下載選取項目",
+    downloadAll: "下載全部",
     retryFailed: "只重試失敗項目",
     downloadResultSuccess: "成功",
     downloadResultStarted: "已交由瀏覽器下載",
@@ -1947,8 +1947,8 @@
     photo: "相片",
     mediaLabel: "{type} {index}",
     openPreview: "開啟預覽",
-    pickerDisabled: "文章批次下載功能目前已關閉。",
-    nothingSelected: "沒有選取任何資源。",
+    pickerDisabled: "批次下載面板目前已關閉。",
+    nothingSelected: "尚未選取任何項目。",
     preparingDownloads: "正在準備 {count} 個媒體下載…",
     mediaLinkNotFound: "找不到{type} {index} 的下載連結。"
   });
@@ -6311,7 +6311,7 @@
   }
   if (!IS_NODE_RUNTIME) {
     bootstrapUserscript().then(() => {
-      console.log("[Threads Target Downloader]", "v5.3.5 loaded");
+      console.log("[Threads Target Downloader]", "v5.4.0 loaded");
     }).catch((error) => {
       console.error("[Threads Target Downloader]", "bootstrap failed", error);
     });

@@ -1,12 +1,13 @@
 {
   "name": "threads-plugin",
-  "version": "5.3.5",
+  "version": "5.4.0",
   "private": true,
   "scripts": {
     "build": "node scripts/build-all.mjs",
     "build:userscript": "node scripts/build-userscript.mjs",
     "build:extension": "node scripts/build-extension.mjs",
     "build:landing": "node scripts/build-landing.mjs",
+    "build:og": "node scripts/build-og-images.mjs",
     "build:store-assets": "node scripts/build-store-assets.mjs",
     "package:extension": "node scripts/package-extension.mjs",
     "package:handoff": "node scripts/package-handoff.mjs",

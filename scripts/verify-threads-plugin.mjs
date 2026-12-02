@@ -167,7 +167,7 @@ function buildChecks(source, packageVersion, metadata, repositoryRoot) {
             /Copy Original Link/.test(runtimeSource) &&
             /Per-image Download Button/.test(runtimeSource) &&
             /複製原始連結/.test(runtimeSource) &&
-            /每張圖片左上角獨立下載/.test(runtimeSource)],
+            /單張下載按鈕/.test(runtimeSource)],
         ['generated userscript has no realized missing-key marker', !/\[missing:[A-Za-z]/.test(runtimeSource)],
         ['generated userscript does not use chrome i18n', !/chrome\.i18n/.test(runtimeSource)],
         ['native share outer-control targeting', /findShareSvgInControl/.test(source) && /pathControlSvg/.test(source)],

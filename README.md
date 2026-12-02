@@ -4,7 +4,7 @@
 
 <h1 align="center">Threads Plugin</h1>
 
-<p align="center">Threads 貼文下載、文字複製與乾淨連結工具</p>
+<p align="center">Threads 貼文下載、文字複製與乾淨的原始連結工具</p>
 
 <p align="center">
   <a href="https://chromewebstore.google.com/detail/threads-plugin-clean-link/ebgjgcallolfhondokaipglckandpkhc"><strong>Chrome Web Store</strong></a>
@@ -14,14 +14,14 @@
 
 Threads Plugin 是一套 Threads 貼文內容工具，提供 Tampermonkey 腳本與 Chrome 擴充功能兩種版本。
 
-它可以直接在 Threads 貼文旁下載圖片或影片、選擇輪播媒體批次下載、複製貼文文字，以及取得移除追蹤參數的乾淨連結。
+它可以直接在 Threads 貼文旁下載圖片或影片、選擇輪播媒體批次下載、複製貼文文字，以及取得移除追蹤參數、乾淨的原始連結。
 
 ## 功能
 
 - 單張或批次下載 Threads 貼文中的圖片與影片。
 - 查看批次下載逐筆結果，並只重試失敗或找不到媒體的項目。
 - 複製整理後的貼文文字。
-- 複製移除追蹤參數的乾淨連結，也可從 Threads 分享選單使用。
+- 複製移除追蹤參數的原始連結，也可從 Threads 分享選單使用。
 - 下載、文字與連結工具皆可個別開關。
 
 ## 支援平台
@@ -48,7 +48,7 @@ Chrome 擴充功能已於 Chrome Web Store 正式上線，可直接安裝並由 
 
 1. 在貼文媒體旁使用下載按鈕下載單一項目。
 2. 使用貼文工具列開啟媒體選擇器，勾選需要的圖片或影片。
-3. 使用文字或連結按鈕複製貼文內容與乾淨連結。
+3. 使用文字或連結按鈕複製貼文內容與原始連結。
 
 四項頁面功能可以獨立啟用。Chrome 擴充功能可從瀏覽器工具列的 Threads Plugin 按鈕開啟小視窗，直接切換總開關與四項功能，其餘選項在「更多設定」的設定頁調整；Tampermonkey 版請從腳本管理器的 Threads Plugin 選單切換。目前分頁立即套用變更；Tampermonkey 其他已開啟分頁在切回時同步設定，不需要重新載入。
 

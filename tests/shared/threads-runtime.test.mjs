@@ -810,19 +810,19 @@ test('real runtime injection supports Japanese structure while English and Tradi
             name: 'English',
             labels: ['Like', 'Reply', 'Repost', 'Share'],
             languages: ['en-US'],
-            expectedTitles: ['Copy Clean Link', 'Copy Post Text']
+            expectedTitles: ['Copy Original Link', 'Copy Post Text']
         },
         {
             name: 'Traditional Chinese',
             labels: ['讚', '回覆', '轉發', '分享'],
             languages: ['zh-TW'],
-            expectedTitles: ['複製這則貼文連結（去追蹤碼）', '複製這則貼文文字']
+            expectedTitles: ['複製原始連結（去除追蹤碼）', '複製這則貼文文字']
         },
         {
             name: 'Japanese fallback',
             labels: ['いいね', '返信', '再投稿', null],
             languages: ['ja-JP'],
-            expectedTitles: ['Copy Clean Link', 'Copy Post Text']
+            expectedTitles: ['Copy Original Link', 'Copy Post Text']
         }
     ];
 
@@ -1275,7 +1275,7 @@ test('Japanese detail fixture gets all three English fallback tools without dupl
     assert.deepEqual(
         fixture.tools().map((tool) => [tool.className, tool.title, tool.getAttribute('aria-label')]),
         [
-            ['tm-post-link-tool-button', 'Copy Clean Link', 'Copy Clean Link'],
+            ['tm-post-link-tool-button', 'Copy Original Link', 'Copy Original Link'],
             ['tm-post-copy-tool-button', 'Copy Post Text', 'Copy Post Text'],
             ['tm-post-media-tool-button', 'Open Threads Plugin', 'Open Threads Plugin']
         ]
@@ -1298,7 +1298,7 @@ test('Chrome-compatible default messages still inject structurally located tools
     assert.equal(fixture.toolCount('tm-post-copy-tool-button'), 1);
     assert.deepEqual(
         fixture.tools().map((tool) => tool.title),
-        ['複製這則貼文連結（去追蹤碼）', '複製這則貼文文字']
+        ['複製原始連結（去除追蹤碼）', '複製這則貼文文字']
     );
 });
 
