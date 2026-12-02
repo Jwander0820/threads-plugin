@@ -40,3 +40,7 @@ coverage/
 # Local planning/reference assets not shipped by either target
 assets/
 AGENT.md
+
+# Usage animation videos: generated locally and uploaded to store pages by hand
+docs/store-assets/usage-demo-*.mp4
+docs/store-assets/usage-demo-*.gif
