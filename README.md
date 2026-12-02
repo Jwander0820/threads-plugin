@@ -62,7 +62,7 @@ Chrome 版第一次使用時會先顯示頁面內容處理說明；同意後才�
 
 Threads Plugin 不設開發者後端，不包含 analytics、廣告或追蹤，也不出售資料。貼文與媒體資訊只在完成使用者要求時於本機處理；下載檔案與剪貼簿內容由瀏覽器及作業系統管理。
 
-完整說明請參閱 [PRIVACY.md](PRIVACY.md)。
+完整說明請參閱 [PRIVACY.md](PRIVACY.md)。隱私權政策只適用於 Chrome 擴充功能，不涵蓋 Tampermonkey 腳本版；展示網站的隱私頁與擴充功能政策內容相同。
 
 ## 開發
 

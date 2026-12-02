@@ -12,10 +12,10 @@ const packageData = JSON.parse(await readFile(resolve(REPOSITORY_ROOT, 'package.
 const currentVersion = packageData.version;
 
 const required = [
-    ['README.md', ['Threads Plugin 是一套 Threads 貼文內容工具', 'Tampermonkey', 'Chrome 擴充功能', 'npm.cmd run verify', 'PRIVACY.md']],
+    ['README.md', ['Threads Plugin 是一套 Threads 貼文內容工具', 'Tampermonkey', 'Chrome 擴充功能', 'npm.cmd run verify', 'PRIVACY.md', '不涵蓋 Tampermonkey 腳本版']],
     ['docs/ARCHITECTURE.md', ['Scope and source-of-truth rule', 'Chrome execution worlds', 'Consent and data lifecycle', 'Build, test, and release flow', 'Security and maintenance invariants']],
     ['docs/TEST_MATRIX.md', ['Automated evidence', 'Security invariant evidence (S1–S18)', 'Local browser fixture evidence', 'Cross-platform functional matrix', 'Chrome privacy and lifecycle matrix', 'Store and production matrix', 'Completion boundary']],
-    ['PRIVACY.md', ['Data Handled', 'Data Use and Sharing', 'operating-system clipboard', 'Control and Revocation', 'Chrome Web Store Limited Use', 'Limited Use requirements']],
+    ['PRIVACY.md', ['Data Handled', 'Data Use and Sharing', 'operating-system clipboard', 'Control and Revocation', 'Chrome Web Store Limited Use', 'Limited Use requirements', 'does not cover the Tampermonkey userscript']],
     ['docs/SECURITY_REVIEW.md', ['Decision rule', 'Current decision:', 'Critical and High findings', 'Store policy alignment', 'Final Go checklist', 'NO-GO']],
     ['docs/permissions-justification.md', ['Single purpose', '`downloads`', '`storage`', '`scripting`', 'Host permissions']],
     ['docs/store-listing.md', ['簡短說明（zh-TW）', '詳細說明（zh-TW）', 'Privacy policy URL', 'Data usage mapping', 'Remote code', 'Reviewer test instructions', '440×280 small promotional tile', 'External submission preconditions']],
@@ -53,7 +53,16 @@ const packagedPrivacyPhrases = [
     '敏感路徑與安全限制',
     'Chrome Web Store Limited Use',
     'Limited Use 要求',
-    '聯絡方式'
+    '聯絡方式',
+    '不涵蓋 Tampermonkey 腳本版'
+];
+
+// The policy covers only the extension; the demo site has no privacy section of its own.
+const extensionOnlyPrivacyChecks = [
+    ['extension/privacy.html', ['展示網站', '展示頁', 'privacyDemo']],
+    ['extension/_locales/zh_TW/messages.json', ['展示網站', '展示頁', 'privacyDemo']],
+    ['extension/_locales/en/messages.json', ['demo website', 'Demo Website', 'privacyDemo']],
+    ['PRIVACY.md', ['demo website', 'Demo Website', 'The demo ']]
 ];
 
 function getStatus(source, label) {
@@ -116,6 +125,19 @@ for (const phrase of packagedPrivacyPhrases) {
         console.error(`FAIL packaged privacy phrase ${phrase}`);
     } else {
         console.log(`PASS packaged privacy phrase ${phrase}`);
+    }
+}
+
+for (const [file, forbidden] of extensionOnlyPrivacyChecks) {
+    const source = await readFile(resolve(REPOSITORY_ROOT, file), 'utf8');
+    for (const phrase of forbidden) {
+        checked += 1;
+        if (source.includes(phrase)) {
+            failed += 1;
+            console.error(`FAIL ${file} must not contain demo-site wording: ${phrase}`);
+        } else {
+            console.log(`PASS ${file} omits demo-site wording: ${phrase}`);
+        }
     }
 }
 

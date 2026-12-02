@@ -5,6 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 // The extension's privacy page and its _locales messages are the single source of
 // the privacy policy. The demo site's privacy pages are rendered from them so the
 // policy a visitor reads on the site can never differ from the one in the extension.
+// The demo site has no privacy section of its own.
 export const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const LANDING_ROOT = resolve(REPOSITORY_ROOT, 'docs', 'landing');
 

@@ -9,7 +9,7 @@ Threads Plugin is built from one repository into two installable products:
 
 Runtime behavior belongs in `src/shared`. Platform adapters supply storage, clipboard, download, styling, settings, and lifecycle services. Generated bundles are outputs, not independent source files; `npm.cmd run verify:generated` rejects stale output.
 
-The privacy policy has one source: `extension/privacy.html` for structure and the `privacy*` messages in `extension/_locales/{zh_TW,en}` for text. `scripts/build-landing.mjs` renders `PRIVACY.md` (the public Store policy URL, English) and the demo site's Chinese and English privacy pages from it, so the packaged page, the demo site, and the Store policy cannot diverge. Edit only that source, then run `npm.cmd run build`. The English demo page `docs/landing/en/index.html` is likewise generated from `docs/landing/index.html` and `scripts/landing-en.json`.
+The privacy policy has one source: `extension/privacy.html` for structure and the `privacy*` messages in `extension/_locales/{zh_TW,en}` for text. The policy covers only the Chrome extension, not the Tampermonkey userscript. `scripts/build-landing.mjs` renders `PRIVACY.md` (the public Store policy URL, English) and the demo site's Chinese and English privacy pages from it, so the packaged page, the demo site, and the Store policy cannot diverge. The demo site has no privacy section of its own; its privacy pages show the extension policy unchanged. Edit only that source, then run `npm.cmd run build`. The English demo page `docs/landing/en/index.html` is likewise generated from `docs/landing/index.html` and `scripts/landing-en.json`.
 
 ```text
 config/targets.mjs
@@ -111,7 +111,7 @@ There are two independent gates:
 
 Declining records an answered-but-disabled state, so the disclosure does not loop. Revoking clears both permissions. On stop, plugin DOM, styles, observers, event listeners, menu registrations, timers, pending operations, replay IDs, post contexts, media maps, and route state are removed or invalidated. Sensitive navigation stops page processing and capture before the normal reconciliation queue.
 
-Persistent extension storage contains normalized feature, timing, and interface-language options, the last supported Threads document locale, and consent. Parsed post/media records stay in tab memory; clipboard and downloaded-file retention are controlled by the operating system and Chrome, as disclosed in `PRIVACY.md`.
+Persistent extension storage contains normalized feature, interaction-behavior, timing, and interface-language options, the last supported Threads document locale, and consent. Parsed post/media records stay in tab memory; clipboard and downloaded-file retention are controlled by the operating system and Chrome, as disclosed in `PRIVACY.md`.
 
 ## Build, test, and release flow
 

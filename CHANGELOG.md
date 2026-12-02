@@ -4,6 +4,11 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- The privacy policy now states that it covers only the Chrome extension, not the Tampermonkey userscript. The demo website section is removed, so the packaged page, `PRIVACY.md`, and both demo-site privacy pages show the same extension-only policy.
+- Privacy policy wording now matches current behavior: consent can be enabled or revoked from the toolbar popup, opening the media download panel can trigger the one-time post-page lookup, the authoritative capture stop applies to open Threads tabs, and stored options include interaction-behavior settings.
+
 ## [5.4.0] - 2026-12-02
 
 ### Added
