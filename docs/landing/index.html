@@ -41,7 +41,8 @@
         <p class="kicker">電腦版 Chrome 擴充功能</p>
         <h1 id="headline"><span>補上 Threads</span><span>少掉的三個鍵。</span></h1>
         <p class="intro">分享貼文，用不含追蹤碼、乾淨的原始連結。想留一份？複製完整內文，或下載圖片與影片。</p>
-        <a class="install" href="https://chromewebstore.google.com/detail/threads-plugin-clean-link/ebgjgcallolfhondokaipglckandpkhc">前往 Chrome 商店 <span aria-hidden="true">↗</span></a>
+        <div class="cta-row"><a class="install" href="https://chromewebstore.google.com/detail/threads-plugin-clean-link/ebgjgcallolfhondokaipglckandpkhc">前往 Chrome 商店 <span aria-hidden="true">↗</span></a><button type="button" class="send-desktop" id="send-to-desktop">傳到電腦上開啟</button></div>
+        <p id="send-status" class="send-status" role="status"></p>
         <p class="mobile-hint">手機可試玩下方展示，安裝請使用電腦版 Chrome。</p>
       </div>
       <div class="stage" id="demo">
@@ -63,10 +64,11 @@
             <button type="button" id="copy-text" aria-label="複製貼文內文" title="複製貼文內文" ><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h8"/></svg></button>
             <button type="button" id="picker" aria-label="開啟 Threads Plugin" title="開啟 Threads Plugin" aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v12M8 12l4 4 4-4M4 20h16"/></svg></button>
           </div>
-          <div class="tool-legend"><span>Threads Plugin 工具</span></div>
+          <div class="tool-legend"><span>Threads Plugin 工具<b class="tool-progress" id="tool-progress"></b></span></div>
           <div id="replies"><div class="reply-row" data-avatar="🐶"><strong>shiba.on.patrol</strong><p>這站長我遇過，上次被收的過路費是 <span class="spoiler" role="button" tabindex="0" aria-label="顯示劇透">半包小魚乾</span></p></div></div>
         </article>
         <p class="feedback" role="status">試試按愛心、回覆，或使用右側三個 Threads Plugin 工具。</p>
+        <a class="try-cta" id="try-cta" href="https://chromewebstore.google.com/detail/threads-plugin-clean-link/ebgjgcallolfhondokaipglckandpkhc" hidden>三個都試過了！前往 Chrome 商店安裝 <span aria-hidden="true">→</span></a>
         <div id="reply-menu" popover aria-label="留言選項"><button type="button" id="delete-reply">刪除<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg></button></div>
         <textarea hidden readonly aria-label="可手動複製的示範內容" id="manual"></textarea>
         <dialog id="reply-dialog" aria-labelledby="reply-title"><form id="reply-form">
@@ -124,9 +126,8 @@
           </div>
         </dialog>
       </div>
-      <div class="paste-test"><h2><label for="paste-test">剛剛複製了什麼？</label></h2><p>從貼文複製一段文字或連結，再貼到這裡比對。</p>
-        <div class="paste-pad"><textarea id="paste-test" rows="3" placeholder="在這裡貼上內容…" spellcheck="false" aria-describedby="paste-result"></textarea><div class="pad-foot"><span class="keys"><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>V</kbd></span><span class="touch-tip">長按輸入框即可貼上</span><button type="button" id="clear-paste" disabled>清空</button></div></div>
-        <p id="paste-result" role="status" aria-live="polite"></p>
+      <div class="paste-test"><h2><label for="paste-test">剛剛複製了什麼？</label></h2><p class="paste-intro">從貼文複製一段文字或連結，再貼到這裡比對。<span id="paste-status" class="paste-status" role="status" aria-live="polite"></span></p>
+        <div class="paste-pad"><textarea id="paste-test" rows="3" placeholder="在這裡貼上內容…" spellcheck="false" aria-describedby="paste-status"></textarea><div class="pad-foot"><span class="keys"><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>V</kbd></span><span class="touch-tip">長按輸入框即可貼上</span><button type="button" id="clear-paste" disabled>清空</button></div></div>
       </div>
     </section>
     <section class="guide" id="features" aria-labelledby="features-title"><div class="wrap">
@@ -139,6 +140,12 @@
         <div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12M8 12l4 4 4-4M4 20h16"/></svg><p><strong>下載圖片與影片</strong><span>想保存單張圖片，點圖片左上角的箭頭。遇到輪播貼文，從工具列開啟下載面板，逐項勾選想留下的圖片或影片、一次全選，或直接點縮圖下載單張。</span></p>
           <p class="specimen" aria-label="下載範例"><span class="file"><b id="demo-filename">作者_發文時間UTC_貼文代碼_photo_01.webp</b></span></p></div>
       </div>
+    </div></section>
+    <section class="wrap faq" id="faq" aria-labelledby="faq-title"><h2 id="faq-title">常見問題</h2><div class="faq-list">
+      <details><summary>安全嗎？會把我的資料傳出去嗎？</summary><p>所有處理都在你的瀏覽器裡完成。Threads Plugin 沒有開發者伺服器，不追蹤、不放廣告，也不會把貼文內容或媒體網址傳給開發者。原始碼公開在 GitHub。</p></details>
+      <details><summary>需要哪些權限？</summary><p>只在 Threads 網站上運作，用來在貼文旁加入按鈕。另外會用到下載權限，把你選的圖片與影片存到電腦，以及儲存權限，記住你的設定。第一次使用會先徵求同意，進階媒體擷取需要另外開啟。</p></details>
+      <details><summary>要付費嗎？</summary><p>完全免費，以 MIT 授權開源，沒有付費功能，也沒有廣告。</p></details>
+      <details><summary>會不會被 Threads 封鎖帳號？</summary><p>所有動作都要你按下按鈕才會執行，不會自動大量抓取，和你自己瀏覽、保存貼文差不多。不過是否符合規範仍以 Threads 官方條款為準，本工具無法保證。下載他人的作品時，也請尊重著作權。</p></details>
     </div></section>
     <section class="wrap privacy" id="privacy" aria-labelledby="privacy-title"><h2 id="privacy-title">在你的瀏覽器裡處理。</h2><div><p>首次使用會先徵求同意。你可以個別開關工具，進階媒體擷取則需要另外啟用。</p><a class="text-link" href="privacy.html">閱讀隱私權政策 →</a></div></section>
   </main>

@@ -42,7 +42,8 @@
         <p class="kicker">Chrome extension for desktop</p>
         <h1 id="headline"><span>The three buttons</span><span>Threads left out.</span></h1>
         <p class="intro">Share posts with clean original links, no tracking codes attached. Want to keep a copy? Grab the full text, or download the photos and videos.</p>
-        <a class="install" href="https://chromewebstore.google.com/detail/threads-plugin-clean-link/ebgjgcallolfhondokaipglckandpkhc">Get it on the Chrome Web Store <span aria-hidden="true">↗</span></a>
+        <div class="cta-row"><a class="install" href="https://chromewebstore.google.com/detail/threads-plugin-clean-link/ebgjgcallolfhondokaipglckandpkhc">Get it on the Chrome Web Store <span aria-hidden="true">↗</span></a><button type="button" class="send-desktop" id="send-to-desktop">Send to my computer</button></div>
+        <p id="send-status" class="send-status" role="status"></p>
         <p class="mobile-hint">You can play with the demo below on your phone. To install, use Chrome on a computer.</p>
       </div>
       <div class="stage" id="demo">
@@ -64,10 +65,11 @@
             <button type="button" id="copy-text" aria-label="Copy post text" title="Copy post text" ><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h8"/></svg></button>
             <button type="button" id="picker" aria-label="Open Threads Plugin" title="Open Threads Plugin" aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v12M8 12l4 4 4-4M4 20h16"/></svg></button>
           </div>
-          <div class="tool-legend"><span>Threads Plugin tools</span></div>
+          <div class="tool-legend"><span>Threads Plugin tools<b class="tool-progress" id="tool-progress"></b></span></div>
           <div id="replies"><div class="reply-row" data-avatar="🐶"><strong>shiba.on.patrol</strong><p>I know this stationmaster. Last time the toll was <span class="spoiler" role="button" tabindex="0" aria-label="Reveal spoiler">half a bag of dried fish</span></p></div></div>
         </article>
         <p class="feedback" role="status">Try liking or replying, or use the three Threads Plugin tools on the right.</p>
+        <a class="try-cta" id="try-cta" href="https://chromewebstore.google.com/detail/threads-plugin-clean-link/ebgjgcallolfhondokaipglckandpkhc" hidden>Tried all three! Get it on the Chrome Web Store <span aria-hidden="true">→</span></a>
         <div id="reply-menu" popover aria-label="Reply options"><button type="button" id="delete-reply">Delete<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg></button></div>
         <textarea hidden readonly aria-label="Demo content to copy manually" id="manual"></textarea>
         <dialog id="reply-dialog" aria-labelledby="reply-title"><form id="reply-form">
@@ -125,9 +127,8 @@
           </div>
         </dialog>
       </div>
-      <div class="paste-test"><h2><label for="paste-test">What did you just copy?</label></h2><p>Copy some text or a link from the post, then paste it here to compare.</p>
-        <div class="paste-pad"><textarea id="paste-test" rows="3" placeholder="Paste here…" spellcheck="false" aria-describedby="paste-result"></textarea><div class="pad-foot"><span class="keys"><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>V</kbd></span><span class="touch-tip">Long-press the box to paste</span><button type="button" id="clear-paste" disabled>Clear</button></div></div>
-        <p id="paste-result" role="status" aria-live="polite"></p>
+      <div class="paste-test"><h2><label for="paste-test">What did you just copy?</label></h2><p class="paste-intro">Copy some text or a link from the post, then paste it here to compare.<span id="paste-status" class="paste-status" role="status" aria-live="polite"></span></p>
+        <div class="paste-pad"><textarea id="paste-test" rows="3" placeholder="Paste here…" spellcheck="false" aria-describedby="paste-status"></textarea><div class="pad-foot"><span class="keys"><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>V</kbd></span><span class="touch-tip">Long-press the box to paste</span><button type="button" id="clear-paste" disabled>Clear</button></div></div>
       </div>
     </section>
     <section class="guide" id="features" aria-labelledby="features-title"><div class="wrap">
@@ -140,6 +141,12 @@
         <div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12M8 12l4 4 4-4M4 20h16"/></svg><p><strong>Download photos and videos</strong><span>To save a single image, click the arrow in its top-left corner. For carousel posts, open the download panel from the toolbar: tick the photos and videos you want, select them all, or click a thumbnail to download just that one.</span></p>
           <p class="specimen" aria-label="Download example"><span class="file"><b id="demo-filename">author_postTimeUTC_postCode_photo_01.webp</b></span></p></div>
       </div>
+    </div></section>
+    <section class="wrap faq" id="faq" aria-labelledby="faq-title"><h2 id="faq-title">FAQ</h2><div class="faq-list">
+      <details><summary>Is it safe? Does it send my data anywhere?</summary><p>Everything happens in your browser. Threads Plugin has no developer server, no tracking and no ads, and it never sends post content or media URLs to the developer. The source code is public on GitHub.</p></details>
+      <details><summary>What permissions does it need?</summary><p>It only runs on Threads, where it adds buttons next to posts. It also uses the downloads permission to save the photos and videos you pick, and the storage permission to remember your settings. It asks for your consent before first use, and advanced media capture has to be turned on separately.</p></details>
+      <details><summary>Does it cost anything?</summary><p>It is completely free and open source under the MIT license, with no paid features and no ads.</p></details>
+      <details><summary>Could Threads ban my account?</summary><p>Nothing runs until you press a button, and it never scrapes in bulk, so it works much like browsing and saving posts yourself. Whether this complies with the rules is still up to the official Threads terms, and this tool cannot guarantee it. Please respect copyright when you download other people’s work.</p></details>
     </div></section>
     <section class="wrap privacy" id="privacy" aria-labelledby="privacy-title"><h2 id="privacy-title">It all happens in your browser.</h2><div><p>It asks for your consent before first use. You can switch each tool on or off, and advanced media capture has to be enabled separately.</p><a class="text-link" href="privacy.html">Read the privacy policy →</a></div></section>
   </main>

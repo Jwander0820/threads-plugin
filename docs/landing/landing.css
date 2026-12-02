@@ -183,9 +183,18 @@ dialog button:disabled { color: #777; cursor: default; }
 .paste-pad textarea { display: block; min-height: 96px; margin: 0; padding: 16px; border: 0; outline: 0; background: transparent; color: inherit; resize: vertical; font-size: 16px; }
 .pad-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 9px 14px; border-top: 1px solid var(--rule); font-size: 12px; color: var(--muted); }
 kbd { font: inherit; padding: 1px 4px; border: 1px solid var(--rule); border-radius: 4px; }
-#paste-result { min-height: 1.7em; font-size: 13px; overflow-wrap: anywhere; }
-#paste-result[data-match=true] { color: #236147; }
-[data-theme=dark] #paste-result[data-match=true] { color: #9ad6b7; }
+/* 狀態文字在說明句下方自成一行，這一行的空間事先保留，出現時不會推動下方的測試框。 */
+.paste-status { display: block; min-height: 1.6em; margin-top: 2px; font-size: 14px; font-weight: 650; line-height: 1.6; color: var(--ink); overflow-wrap: anywhere; }
+/* 英文最長的訊息、以及手機上的中文最長訊息會折成兩行。 */
+:lang(en) .paste-status { min-height: 3.2em; }
+@media (max-width: 520px) { .paste-status { min-height: 3.2em; } }
+/* 上下排列時示範區在測試框上方：回饋文字固定保留兩行，長短變化不會推動下方內容。 */
+@media (max-width: 1023px) { .feedback { min-height: 3.2em; } }
+.paste-status[data-state=hint] { color: var(--accent); }
+.paste-status[data-state=match] { color: #236147; }
+[data-theme=dark] .paste-status[data-state=match] { color: #9ad6b7; }
+.paste-status.fresh { animation: paste-status-in .35s ease both; }
+@keyframes paste-status-in { from { opacity: 0; } to { opacity: 1; } }
 #clear-paste { margin-left: auto; border: 0; background: transparent; color: var(--ink); padding: 4px 8px; min-height: 32px; border-radius: 6px; cursor: pointer; }
 #clear-paste:hover:enabled { background: var(--band); }
 #clear-paste:disabled { color: var(--muted); opacity: .5; cursor: default; }
@@ -455,4 +464,80 @@ kbd { font: inherit; padding: 1px 4px; border: 1px solid var(--rule); border-rad
   .lead { max-width:620px; width:100%; justify-self:center; }
   .privacy { grid-template-columns:1fr; }
   .mobile-hint { display:block; margin-top:12px; color:var(--muted); font-size:13px; line-height:1.6; }
+}
+
+/* 閒置提示：示範貼文在畫面上一陣子都沒人試玩時，Threads Plugin 的工具依序輕跳、
+   外圈泛起一圈光，並短暫顯示平常要滑鼠移入才看得到的圖片左上角下載鈕。 */
+@keyframes tool-hop {
+  0%, 100% { transform: translateY(0); }
+  30% { transform: translateY(-5px); }
+  55% { transform: translateY(0); }
+  72% { transform: translateY(-2px); }
+}
+@keyframes tool-ring {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent); }
+  100% { box-shadow: 0 0 0 12px color-mix(in srgb, var(--accent) 0%, transparent); }
+}
+.post-media > button { transition: opacity .2s ease; }
+.post.nudge :is(#copy-link, #copy-text, #picker) { animation: tool-hop .9s ease both, tool-ring 1.1s ease-out both; }
+.post.nudge #copy-text { animation-delay: .12s, .12s; }
+.post.nudge #picker { animation-delay: .24s, .24s; }
+.post.nudge .post-media > button { opacity: 1; animation: tool-hop .9s ease .36s both; }
+.post.nudge .tool-legend span { color: var(--accent); border-color: var(--accent); }
+.tool-legend span { transition: color .3s ease, border-color .3s ease; }
+@media (prefers-reduced-motion: reduce) {
+  /* 不移動，只短暫加上外框。 */
+  .post.nudge :is(#copy-link, #copy-text, #picker), .post.nudge .post-media > button { animation: none; box-shadow: 0 0 0 2px var(--accent); }
+}
+
+/* 複製後提示貼到測試框：測試框亮一圈，上方顯示提示。 */
+@keyframes paste-attention {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 50%, transparent); border-color: var(--accent); }
+  100% { box-shadow: 0 0 0 14px color-mix(in srgb, var(--accent) 0%, transparent); border-color: var(--rule); }
+}
+.paste-pad.attention { animation: paste-attention 1.2s ease-out 2; }
+
+/* 試玩進度與安裝連結 */
+.tool-progress { margin-left: 6px; font-weight: 700; letter-spacing: 1px; color: var(--muted); }
+.tool-progress.done { color: var(--accent); }
+.try-cta[hidden] { display: none; }
+.try-cta { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 10px 6px 0; padding: 12px 18px; border-radius: 14px; background: var(--signal); color: var(--signal-ink); font-weight: 700; box-shadow: 0 10px 24px -14px #000; animation: try-cta-in .45s cubic-bezier(.2, .8, .2, 1) both; }
+.try-cta:hover { background: var(--accent); }
+@keyframes try-cta-in { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: none; } }
+
+/* 手機訪客：傳到電腦上開啟 */
+.cta-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 30px; }
+.cta-row .install { margin-top: 0; }
+.send-desktop { display: none; align-items: center; min-height: 54px; padding: 0 22px; border: 1px solid var(--rule); border-radius: 14px; background: var(--surface); color: var(--ink); font: inherit; font-weight: 700; cursor: pointer; }
+.send-desktop:hover { border-color: var(--accent); }
+.send-status { margin-top: 8px; font-size: 13px; color: var(--muted); }
+.send-status:empty { display: none; }
+@media (max-width: 1023px) { .send-desktop { display: inline-flex; } }
+@media (max-width: 767px) { .cta-row { margin-top: 20px; } }
+/* 手機上兩顆按鈕平分同一列。 */
+@media (max-width: 520px) {
+  .cta-row { flex-wrap: nowrap; gap: 10px; }
+  .cta-row .install, .cta-row .send-desktop { flex: 1 1 auto; justify-content: center; gap: 8px; min-height: 52px; padding: 0 14px; font-size: 15px; white-space: nowrap; }
+}
+
+/* 常見問題 */
+.faq { display: grid; grid-template-columns: .85fr 1.15fr; gap: 16px 5%; align-items: start; padding-block: clamp(48px, 6vw, 88px) 0; }
+.faq-list details { border-bottom: 1px solid var(--rule); }
+.faq-list details:first-child { border-top: 1px solid var(--rule); }
+.faq-list summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 56px; padding: 12px 2px; font-weight: 700; cursor: pointer; list-style: none; }
+.faq-list summary::-webkit-details-marker { display: none; }
+.faq-list summary::after { content: ""; flex: none; width: 8px; height: 8px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: translateY(-2px) rotate(45deg); transition: transform .2s ease; }
+.faq-list details[open] summary::after { transform: translateY(2px) rotate(-135deg); }
+.faq-list details p { margin: 0 2px 16px; color: var(--muted); line-height: 1.85; }
+.faq-list details { interpolate-size: allow-keywords; }
+.faq-list details::details-content { height: 0; overflow: hidden; opacity: 0; transition: height .35s ease, opacity .3s ease, content-visibility .35s allow-discrete; }
+.faq-list details[open]::details-content { height: auto; opacity: 1; }
+.faq-list summary { transition: color .2s ease; }
+.faq-list summary:hover { color: var(--accent); }
+@media (max-width: 1023px) { .faq { grid-template-columns: 1fr; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .paste-pad.attention { animation: none; border-color: var(--accent); }
+  .try-cta { animation: none; }
+  .faq-list summary::after, .faq-list details::details-content, .paste-status.fresh { transition: none; animation: none; }
 }

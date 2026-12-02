@@ -3,6 +3,7 @@ const LANG = document.documentElement.lang.startsWith('zh') ? 'zh' : 'en';
 const MESSAGES = {
   zh: {
     themeToLight: '切換為淺色模式', themeToDark: '切換為深色模式',
+    pasteHint: '剛剛複製的內容，貼到下面看看 ↓',
     pasteOther: '這是其他內容。',
     pasteShareUrl: '比對成功：Threads 分享短連結（含追蹤碼）。',
     pastePostUrl: '比對成功：貼文原始連結。',
@@ -14,6 +15,10 @@ const MESSAGES = {
     pasteTooLong: '這裡是複製測試區，作文比賽請往隔壁棚！先貼一小段就好。',
     noRecipients: '沒有符合的示範收件人。',
     weirdRecipient: '根本就沒有這種奇怪的收件人（惱',
+    toolProgress: count => '已試玩 ' + count + '／3 個 Threads Plugin 工具',
+    shareText: 'Threads Plugin：在電腦版 Chrome 下載 Threads 圖片影片、複製內文與原始連結。',
+    sendCopied: '已複製網址，到電腦的瀏覽器貼上開啟。',
+    sendFailed: '無法自動複製，請手動複製網址列的網址。',
     sharedWith: name => '模擬分享給「' + name + '」。對方已讀，正在籌小魚乾。',
     copyManually: '請手動複製下方已選取的內容。',
     copiedPostText: '已複製貼文內文。',
@@ -51,6 +56,7 @@ const MESSAGES = {
   },
   en: {
     themeToLight: 'Switch to light mode', themeToDark: 'Switch to dark mode',
+    pasteHint: 'Paste what you just copied below ↓',
     pasteOther: 'That is something else.',
     pasteShareUrl: 'Match: Threads share short link (with tracking code).',
     pastePostUrl: 'Match: original post link.',
@@ -62,6 +68,10 @@ const MESSAGES = {
     pasteTooLong: "This is a copy test, not an essay contest! Try a short snippet first.",
     noRecipients: 'No demo recipients match.',
     weirdRecipient: "There's no such weird recipient, okay?! (annoyed)",
+    toolProgress: count => 'Tried ' + count + ' of 3 Threads Plugin tools',
+    shareText: 'Threads Plugin: download Threads photos and videos, copy post text and original links in desktop Chrome.',
+    sendCopied: 'Link copied. Paste it into a browser on your computer.',
+    sendFailed: "Couldn't copy automatically. Please copy the address from the address bar.",
     sharedWith: name => 'Pretend-shared with "' + name + '". Seen — they are already saving up dried fish.',
     copyManually: 'Please copy the selected text below manually.',
     copiedPostText: 'Post text copied.',
@@ -133,7 +143,17 @@ applyTheme();
 
 const pasteInput = document.querySelector('#paste-test');
 const clearPaste = document.querySelector('#clear-paste');
-const pasteResult = document.querySelector('#paste-result');
+const pasteStatus = document.querySelector('#paste-status');
+// 說明句後面的狀態欄：複製後顯示提示，貼上後顯示比對結果。空間事先保留，不會推動測試框。
+function setPasteStatus(text, state) {
+  pasteStatus.textContent = text;
+  pasteStatus.dataset.state = text ? state : '';
+  pasteStatus.classList.remove('fresh');
+  if (text) {
+    void pasteStatus.offsetWidth; // 重新觸發淡入
+    pasteStatus.classList.add('fresh');
+  }
+}
 function updatePasteResult() {
   const value = pasteInput.value.trim();
   let key = 'pasteOther';
@@ -146,8 +166,7 @@ function updatePasteResult() {
   else if (value === document.querySelector('#post-text').textContent) key = 'pastePostText';
   else if ([...document.querySelectorAll('.reply-row p')].some(p => p.textContent === value)) key = 'pasteReplyText';
   else if ([...value].length > 500) key = 'pasteTooLong';
-  pasteResult.textContent = key ? MESSAGES[key] : '';
-  pasteResult.dataset.match = String(/^paste(?!Other|TooLong)/.test(key));
+  setPasteStatus(key ? MESSAGES[key] : '', /^paste(?!Other|TooLong)/.test(key) ? 'match' : 'other');
   clearPaste.disabled = !pasteInput.value;
 }
 pasteInput.oninput = updatePasteResult;
@@ -186,6 +205,7 @@ async function copySample(value, message) {
   try {
     await navigator.clipboard.writeText(value);
     announce(message);
+    pointAtPasteTest();
   } catch {
     announce(MESSAGES.copyManually);
     manual.value = value;
@@ -563,3 +583,122 @@ for (const dialog of document.querySelectorAll('#demo dialog')) {
         event.clientY < bounds.top || event.clientY > bounds.bottom) dialog.close();
   });
 }
+
+// 閒置提示：示範貼文的工具列完整出現在畫面上、分頁也在前景時才計時。一直沒人試用
+// Threads Plugin 工具，就讓工具輕跳一下提醒；最多提醒三次，試用任一工具後就不再出現。
+const NUDGE_FIRST_DELAY = 8000;
+const NUDGE_REPEAT_DELAY = 15000;
+const NUDGE_DURATION = 1700;
+const demoPost = document.querySelector('.post');
+const demoToolbar = demoPost.querySelector(':scope > .actions');
+const PLUGIN_TOOLS = '#copy-link, #copy-text, #picker, #download, ' +
+  '.reply-actions [data-action="copy-link"], .reply-actions [data-action="copy-text"]';
+let nudgesLeft = 3;
+let triedTool = false;
+let demoInView = false;
+let nudgeTimer = 0;
+let nudgeEndTimer = 0;
+
+function stopNudge() {
+  clearTimeout(nudgeTimer);
+  clearTimeout(nudgeEndTimer);
+  demoPost.classList.remove('nudge');
+}
+function scheduleNudge(delay) {
+  clearTimeout(nudgeTimer);
+  if (triedTool || nudgesLeft <= 0 || !demoInView || document.hidden) return;
+  nudgeTimer = setTimeout(playNudge, delay);
+}
+function playNudge() {
+  if (triedTool || !demoInView || document.hidden) return;
+  nudgesLeft -= 1;
+  demoPost.classList.remove('nudge');
+  void demoPost.offsetWidth; // 重新觸發 CSS 動畫
+  demoPost.classList.add('nudge');
+  nudgeEndTimer = setTimeout(() => demoPost.classList.remove('nudge'), NUDGE_DURATION);
+  scheduleNudge(NUDGE_REPEAT_DELAY);
+}
+document.addEventListener('click', event => {
+  if (triedTool || !event.target.closest?.(PLUGIN_TOOLS)) return;
+  triedTool = true;
+  stopNudge();
+}, true);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) clearTimeout(nudgeTimer);
+  else scheduleNudge(NUDGE_FIRST_DELAY);
+});
+if ('IntersectionObserver' in window) {
+  new IntersectionObserver(([entry]) => {
+    demoInView = entry.isIntersecting && entry.intersectionRatio >= 0.9;
+    if (demoInView) scheduleNudge(nudgesLeft === 3 ? NUDGE_FIRST_DELAY : NUDGE_REPEAT_DELAY);
+    else clearTimeout(nudgeTimer);
+  }, { threshold: [0, 0.9, 1] }).observe(demoToolbar);
+}
+
+// 複製成功後，提示可以貼到測試框比對：測試框亮一下並顯示提示。
+// 版面上下排列（手機、窄螢幕）時，第一次複製會捲到測試框，之後不再自動捲動。
+const pastePad = document.querySelector('.paste-pad');
+const stackedLayout = matchMedia('(max-width: 1023px)');
+const prefersReducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let scrolledToPaste = false;
+let pasteAttentionTimer = 0;
+function pointAtPasteTest() {
+  setPasteStatus(MESSAGES.pasteHint, 'hint');
+  pastePad.classList.remove('attention');
+  void pastePad.offsetWidth; // 重新觸發 CSS 動畫
+  pastePad.classList.add('attention');
+  clearTimeout(pasteAttentionTimer);
+  pasteAttentionTimer = setTimeout(() => pastePad.classList.remove('attention'), 2400);
+  if (stackedLayout.matches && !scrolledToPaste) {
+    scrolledToPaste = true;
+    pastePad.scrollIntoView({ block: 'center', behavior: prefersReducedMotion.matches ? 'auto' : 'smooth' });
+  }
+}
+
+// 試玩進度：三個 Threads Plugin 工具（原始連結、內文、下載）各試過一次就打勾，
+// 三個都試過後，在示範區下方出現安裝連結。只記在目前頁面，不會儲存。
+const TOOL_KINDS = [
+  ['link', '#copy-link, .reply-actions [data-action="copy-link"], [data-copy="clean"]'],
+  ['text', '#copy-text, .reply-actions [data-action="copy-text"]'],
+  ['media', '#picker, #download']
+];
+const toolProgress = document.querySelector('#tool-progress');
+const tryCta = document.querySelector('#try-cta');
+const triedKinds = new Set();
+function renderToolProgress() {
+  toolProgress.textContent = TOOL_KINDS.map(([kind]) => (triedKinds.has(kind) ? '✓' : '○')).join('');
+  const label = MESSAGES.toolProgress(triedKinds.size);
+  toolProgress.title = label;
+  toolProgress.setAttribute('aria-label', label);
+  toolProgress.classList.toggle('done', triedKinds.size === TOOL_KINDS.length);
+}
+document.addEventListener('click', event => {
+  const kind = TOOL_KINDS.find(([, selector]) => event.target.closest?.(selector))?.[0];
+  if (!kind || triedKinds.has(kind)) return;
+  triedKinds.add(kind);
+  renderToolProgress();
+  if (triedKinds.size === TOOL_KINDS.length && tryCta.hidden) tryCta.hidden = false;
+}, true);
+renderToolProgress();
+
+// 手機訪客：用系統分享把這個網址傳到自己的電腦；不支援分享時改為複製網址。
+const sendButton = document.querySelector('#send-to-desktop');
+const sendStatus = document.querySelector('#send-status');
+sendButton.addEventListener('click', async () => {
+  const url = location.origin + location.pathname;
+  sendStatus.textContent = '';
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: document.title, text: MESSAGES.shareText, url });
+      return;
+    } catch (error) {
+      if (error?.name === 'AbortError') return;
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    sendStatus.textContent = MESSAGES.sendCopied;
+  } catch {
+    sendStatus.textContent = MESSAGES.sendFailed;
+  }
+});

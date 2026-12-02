@@ -89,5 +89,16 @@
   "Threads Plugin 是獨立的開源專案，與 Meta、Instagram 或 Threads 無隸屬、背書或贊助關係。": "Threads Plugin is an independent open-source project. It is not affiliated with, endorsed by, or sponsored by Meta, Instagram, or Threads.",
   "頁尾連結": "Footer links",
   "Chrome 商店": "Chrome Web Store",
-  "Threads Plugin：補上 Threads 少掉的三個鍵。": "Threads Plugin: the three buttons Threads left out."
+  "Threads Plugin：補上 Threads 少掉的三個鍵。": "Threads Plugin: the three buttons Threads left out.",
+  "傳到電腦上開啟": "Send to my computer",
+  "三個都試過了！前往 Chrome 商店安裝": "Tried all three! Get it on the Chrome Web Store",
+  "常見問題": "FAQ",
+  "安全嗎？會把我的資料傳出去嗎？": "Is it safe? Does it send my data anywhere?",
+  "所有處理都在你的瀏覽器裡完成。Threads Plugin 沒有開發者伺服器，不追蹤、不放廣告，也不會把貼文內容或媒體網址傳給開發者。原始碼公開在 GitHub。": "Everything happens in your browser. Threads Plugin has no developer server, no tracking and no ads, and it never sends post content or media URLs to the developer. The source code is public on GitHub.",
+  "需要哪些權限？": "What permissions does it need?",
+  "只在 Threads 網站上運作，用來在貼文旁加入按鈕。另外會用到下載權限，把你選的圖片與影片存到電腦，以及儲存權限，記住你的設定。第一次使用會先徵求同意，進階媒體擷取需要另外開啟。": "It only runs on Threads, where it adds buttons next to posts. It also uses the downloads permission to save the photos and videos you pick, and the storage permission to remember your settings. It asks for your consent before first use, and advanced media capture has to be turned on separately.",
+  "要付費嗎？": "Does it cost anything?",
+  "完全免費，以 MIT 授權開源，沒有付費功能，也沒有廣告。": "It is completely free and open source under the MIT license, with no paid features and no ads.",
+  "會不會被 Threads 封鎖帳號？": "Could Threads ban my account?",
+  "所有動作都要你按下按鈕才會執行，不會自動大量抓取，和你自己瀏覽、保存貼文差不多。不過是否符合規範仍以 Threads 官方條款為準，本工具無法保證。下載他人的作品時，也請尊重著作權。": "Nothing runs until you press a button, and it never scrapes in bulk, so it works much like browsing and saving posts yourself. Whether this complies with the rules is still up to the official Threads terms, and this tool cannot guarantee it. Please respect copyright when you download other people’s work."
 }
