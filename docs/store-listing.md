@@ -156,7 +156,7 @@ Dashboard certifications 全部應與程式碼及公開政策一致：
 ## Asset checklist
 
 - **必需 — 128×128 Store／extension icon:** `extension/icon.svg` 是由設計者提供的 `ThreadsPlugin_org.svg` 正式向量原檔副本，`extension/icons/icon-128.png` 是 Store／extension 使用的正式輸出；16、32、48 px 版本由同一原檔產生。
-- **必需 — 至少一張 screenshot:** `docs/store-assets/screenshot-01.png` 至 `screenshot-03.png` 是中文版素材；`screenshot-01-en.png` 與 `screenshot-03-en.png` 是英文功能總覽及英文功能與隱私設定。五張皆為已定版的 1280×800 PNG。
+- **必需 — 至少一張 screenshot:** `docs/store-assets/screenshot-01.png` 至 `screenshot-05.png` 是中文版素材，依上傳順序為：主視覺、複製原始連結、複製貼文內文、下載圖片與影片、功能與隱私設定。`docs/store-assets/en/` 內同名的五張是英文版，上傳到英文語系的截圖欄位。全部為 1280×800 PNG。
 - **必需 — 440×280 small promotional tile:** `store-assets/promo-tile-source.png` 是設計者提供的正式 raster source，建置後輸出為 `docs/store-assets/small-promo-440x280.png`；Dashboard 上傳前仍須人工確認實際預覽沒有裁切。
 - **選用 — 1400×560 marquee image:** 只有完成品牌與內容審查後才上傳。
 - Manifest／toolbar icons：16×16、32×32、48×48、128×128 均已 packaged。

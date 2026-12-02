@@ -86,7 +86,7 @@ Repeat on home feed, following feed, profile, single-post detail, replies where 
 - [x] Open the native Threads share menu and use the injected clean-link action; verify it targets the same post, including quoted posts.
 - [x] Navigate between posts without full reload; verify old route media never appears in the new post picker.
 - [x] At 200% zoom and keyboard-only navigation, verify disclosure, options, picker modal, buttons, focus rings, and Escape/close behavior remain usable.
-- [x] Save at least one accurate 1280×800 or 640×400 Store screenshot as `docs/store-assets/screenshot-01.png`. — Five finalized 1280×800 screenshots, including two English listing variants, are archived in `docs/store-assets/` and passed local dimension/content review.
+- [x] Save at least one accurate 1280×800 or 640×400 Store screenshot as `docs/store-assets/screenshot-01.png`. — Five finalized 1280×800 screenshots are archived in `docs/store-assets/`, with the matching English listing set in `docs/store-assets/en/`, and passed local dimension/content review.
 
 Items in this section are owner-reported PASS for both the Chrome Extension and Tampermonkey 5.1.0 functional acceptance run.
 
