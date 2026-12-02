@@ -15,6 +15,12 @@ check download, copy-text and copy-link controls while switching the site's them
 When intentionally comparing an older and newer product together, only updated
 controls have the theme-isolation marker; old controls may retain their old color.
 
+## 5.4.0 status
+
+On 2026-12-02 the owner reported an initial (preliminary) manual acceptance pass for 5.4.0, after the automated checkpoint recorded in `docs/TEST_MATRIX.md`. The checks covered, browser and Tampermonkey versions, and the tested ZIP checksum were not recorded. The sign-off below remains the historical 5.1.0 record until a full 5.4.0 run is recorded.
+
+A partial live Threads check of the 5.4.0 build followed the same day; its results, including a pre-existing 12-second expiry of the share-sheet "原始連結" cell, are recorded in `docs/TEST_MATRIX.md`. The 5.4.0 production ZIP SHA-256 is `19e168419f647187a684c8275c3ee96ac80b90394bf8ca9294ba1190da660608`.
+
 ## Historical release evidence
 
 > The completed checks and sign-off below are historical 5.1.0 evidence. They do not approve 5.2.0. The owner has only reported an initial 5.2.0 pass for language selection and the four feature toggles; all exact-ZIP and full regression items must be rerun before release.

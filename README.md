@@ -12,7 +12,7 @@
   <a href="https://raw.githubusercontent.com/Jwander0820/threads-plugin/main/threads-plugin.user.js"><strong>Tampermonkey Userscript</strong></a>
 </p>
 
-Threads Plugin 是一套 Threads 貼文內容工具，提供 Tampermonkey 腳本與 Chrome 擴充功能兩種版本。
+Threads Plugin 是一套 Threads 貼文內容工具，提供 Chrome 擴充功能與 Tampermonkey 腳本兩種版本。
 
 它可以直接在 Threads 貼文旁下載圖片或影片、選擇輪播媒體批次下載、複製貼文文字，以及取得移除追蹤參數、乾淨的原始連結。
 
@@ -26,14 +26,6 @@ Threads Plugin 是一套 Threads 貼文內容工具，提供 Tampermonkey 腳本
 
 ## 支援平台
 
-### Tampermonkey
-
-正式 userscript 是 repo 根目錄的 [`threads-plugin.user.js`](threads-plugin.user.js)。
-
-安裝 Tampermonkey 後，可直接[安裝 GitHub Raw 版本](https://raw.githubusercontent.com/Jwander0820/threads-plugin/main/threads-plugin.user.js)。
-
-Greasy Fork 安裝版由 Greasy Fork 提供更新；兩種來源請擇一使用，避免重複注入。
-
 ### Chrome 擴充功能
 
 Chrome 擴充功能已於 Chrome Web Store 正式上線，可直接安裝並由 Chrome 接收後續更新：
@@ -41,6 +33,14 @@ Chrome 擴充功能已於 Chrome Web Store 正式上線，可直接安裝並由 
 [**從 Chrome Web Store 安裝 Threads Plugin**](https://chromewebstore.google.com/detail/threads-plugin-clean-link/ebgjgcallolfhondokaipglckandpkhc)
 
 使用 Chrome 擴充功能時，請停用 Tampermonkey 中的 Threads Plugin，避免同一頁面重複載入工具。
+
+### Tampermonkey
+
+正式 userscript 是 repo 根目錄的 [`threads-plugin.user.js`](threads-plugin.user.js)。
+
+安裝 Tampermonkey 後，可直接[安裝 GitHub Raw 版本](https://raw.githubusercontent.com/Jwander0820/threads-plugin/main/threads-plugin.user.js)。
+
+Greasy Fork 安裝版由 Greasy Fork 提供更新；兩種來源請擇一使用，避免重複注入。
 
 ## 使用方式
 

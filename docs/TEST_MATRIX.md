@@ -2,6 +2,57 @@
 
 > Historical 5.1.0 release evidence. For 5.2.0, the owner has initially confirmed the new language selection and four independent feature controls on 2026-08-24, and the automated suite has been rerun locally. This does not replace a new exact-ZIP clean-profile matrix, service-worker restart check, Tampermonkey regression run, checksum, or final release sign-off.
 
+## 5.4.0 automated checkpoint — 2026-12-02
+
+This checkpoint records automated evidence for the 5.4.0 working tree (toolbar
+popup, redesigned media picker and options page, auto-save options, English and
+generated demo pages, extension-only privacy policy). It does not change the
+historical release sign-off below.
+
+| Gate | Evidence |
+| --- | --- |
+| Dual-platform build, contracts and generated freshness | `npm.cmd run verify` passed; userscript, extension bundles (including `popup.js`/`popup.html`), locale catalogs, `PRIVACY.md`, both demo-site privacy pages and the generated English demo page all match their sources |
+| Node behavior and security regression suite | 339 tests passed, 0 failed, 0 skipped (rerun after the share-sheet expiry fix; the new expiry test fails without the fix) |
+| Installed-extension Chromium regression | `npx.cmd playwright test --config tests/browser/playwright.config.mjs` passed all 16 cases in 1.1 minutes against the freshly rebuilt `dist/chrome-extension`; disposable profiles, offline synthetic Threads fixtures |
+| Machine-readable browser result | `artifacts/browser/report.json`: 16 expected, 0 unexpected, 0 skipped, 0 flaky; duration 64058.311 ms; run began 2026-12-02 23:45 Asia/Taipei (after the fix) |
+| Floating download hover regression | `npm.cmd run test:hover` passed all 10 runtime and generated-userscript scroll-layout cases |
+| Production ZIP | `npm.cmd run package:extension` and `npm.cmd run verify:package` passed for `artifacts/threads-plugin-chrome-5.4.0.zip`, SHA-256 `19e168419f647187a684c8275c3ee96ac80b90394bf8ca9294ba1190da660608`; extracted into a new empty directory, its 18 files are byte-identical to the `dist/chrome-extension` build exercised by the Playwright suite above |
+| Diff hygiene | `git diff --check` passed |
+
+Not covered by this checkpoint: the toolbar popup in a real installed browser
+(only unit-tested in `tests/chrome/popup-entry.test.mjs`), the redesigned picker
+and options page on live Threads, installing that exact ZIP in a clean branded
+Chrome profile, real service-worker restart, installed Tampermonkey regression, and 5.4.0
+release sign-off. Those remain human gates, so the title and release-gate
+version of this ledger stay unchanged until they are recorded.
+
+Owner update, 2026-12-02: the owner reported an initial (preliminary) 5.4.0
+manual acceptance pass, including a brief Tampermonkey check (manager version
+not recorded). The local Chrome install reports 158.0.8127.37. The exact checks
+covered were not recorded and the preliminary pass predates the 5.4.0 ZIP above,
+so this does not replace the exact-ZIP clean-profile matrix or final 5.4.0
+release sign-off.
+
+### Live Threads check — 2026-12-02 (Chrome 158, owner-loaded 5.4.0 build)
+
+Driven through Claude in Chrome in the owner's signed-in Chrome profile, with
+real pointer and keyboard input. Synthetic `element.click()` on the picker
+opener was ignored as designed (trusted activation required).
+
+| Check | Result |
+| --- | --- |
+| Feed injection | PASS — 8 posts, one text-copy and one original-link tool each, no duplicate rows (no double injection from Tampermonkey) |
+| SPA navigation feed → post detail | PASS — no document reload; detail page gained exactly one media-picker opener |
+| Redesigned media picker | PASS — `role=dialog`, `aria-modal=true`, title "Threads Plugin", no post ID shown, `data-tm-theme=dark` matching the page, thumbnail grid with visible open-preview button, "下載全部"/"下載選取項目", retry disabled before any download, focus starts on Close |
+| Escape and focus return | PASS — Escape hides the picker and focus returns to the opener |
+| Post action-row original link and text copy | PASS — success toasts "已複製原始連結（已去除追蹤碼）。" and "這則貼文的文字已複製到剪貼簿。"; clipboard contents not read in this run |
+| Native share sheet original link | PASS when used promptly — one "原始連結" cell beside "複製連結"; clicking it shows the clean-link toast and closes the sheet |
+| Native share sheet left open | ISSUE (pre-existing) — the injected "原始連結" cell is removed 12 s after the share click while the sheet is still open (`SHARE_CONTEXT_TIMEOUT_MS = 12000`), after which the native "複製連結" shifts into its position. Observed removal between 10 s and 14 s. One immediate reopen after a sheet closed also showed no injected cell; a later reopen after Cancel did. FIXED in the working tree: the timeout now applies only until the cell is attached (see CHANGELOG Unreleased). Live re-check after the owner reloaded the rebuilt extension: the cell was still present at 15 s and 25 s with the sheet open, a click at 34 s showed the clean-link toast, closed the sheet and removed the cell; Escape followed by an immediate reopen injected the cell again. The earlier immediate-reopen miss was not reproduced. |
+| Sensitive route | PASS — SPA navigation to `/messages` left zero plugin elements (contents not read); browser back restored one media opener and one tool set per post |
+
+Not exercised in this run: actual file downloads, light theme, options page
+auto-save and reset, 200% zoom, service-worker restart, and Tampermonkey.
+
 ## Unreleased 5.3.4 floating download bounds
 
 `npm.cmd run verify` covers the shared layout/activation regressions and generated
