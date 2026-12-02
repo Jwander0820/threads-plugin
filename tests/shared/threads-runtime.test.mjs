@@ -6,6 +6,12 @@ import {
     MAX_STRUCTURED_RECORDS_PER_ROUTE
 } from '../../src/shared/threads-runtime.js';
 import { createUserscriptMessage } from '../../src/userscript/i18n.js';
+import { SHARED_UI_MESSAGES } from '../../src/shared/i18n-messages.js';
+
+// Tool titles are checked against the message catalog so copy edits do not break
+// tests whose point is which language and which key each tool uses.
+const EN = SHARED_UI_MESSAGES.en;
+const ZH = SHARED_UI_MESSAGES['zh-TW'];
 import { ROUNDED_THREADS_SHARE_GLYPH as THREADS_ROUNDED_SHARE_GLYPH_TEST_PATH } from '../fixtures/threads-native-share-glyph.mjs';
 
 const THREADS_SHARE_GLYPH_TEST_PATH =
@@ -805,24 +811,27 @@ test('post text extractor excludes inline author badges from the timestamp heade
 });
 
 test('real runtime injection supports Japanese structure while English and Traditional Chinese stay intact', async () => {
+    // The language check below is only meaningful while the two catalogs differ.
+    assert.notEqual(EN.copyCleanLink, ZH.copyCleanLink);
+    assert.notEqual(EN.copyPostText, ZH.copyPostText);
     const cases = [
         {
             name: 'English',
             labels: ['Like', 'Reply', 'Repost', 'Share'],
             languages: ['en-US'],
-            expectedTitles: ['Copy Original Link', 'Copy Post Text']
+            expectedTitles: [EN.copyCleanLink, EN.copyPostText]
         },
         {
             name: 'Traditional Chinese',
             labels: ['讚', '回覆', '轉發', '分享'],
             languages: ['zh-TW'],
-            expectedTitles: ['複製原始連結（去除追蹤碼）', '複製這則貼文文字']
+            expectedTitles: [ZH.copyCleanLink, ZH.copyPostText]
         },
         {
             name: 'Japanese fallback',
             labels: ['いいね', '返信', '再投稿', null],
             languages: ['ja-JP'],
-            expectedTitles: ['Copy Original Link', 'Copy Post Text']
+            expectedTitles: [EN.copyCleanLink, EN.copyPostText]
         }
     ];
 
@@ -1275,9 +1284,9 @@ test('Japanese detail fixture gets all three English fallback tools without dupl
     assert.deepEqual(
         fixture.tools().map((tool) => [tool.className, tool.title, tool.getAttribute('aria-label')]),
         [
-            ['tm-post-link-tool-button', 'Copy Original Link', 'Copy Original Link'],
-            ['tm-post-copy-tool-button', 'Copy Post Text', 'Copy Post Text'],
-            ['tm-post-media-tool-button', 'Open Threads Plugin', 'Open Threads Plugin']
+            ['tm-post-link-tool-button', EN.copyCleanLink, EN.copyCleanLink],
+            ['tm-post-copy-tool-button', EN.copyPostText, EN.copyPostText],
+            ['tm-post-media-tool-button', EN.openMediaDownloader, EN.openMediaDownloader]
         ]
     );
 });
@@ -1298,7 +1307,7 @@ test('Chrome-compatible default messages still inject structurally located tools
     assert.equal(fixture.toolCount('tm-post-copy-tool-button'), 1);
     assert.deepEqual(
         fixture.tools().map((tool) => tool.title),
-        ['複製原始連結（去除追蹤碼）', '複製這則貼文文字']
+        [ZH.copyCleanLink, ZH.copyPostText]
     );
 });
 

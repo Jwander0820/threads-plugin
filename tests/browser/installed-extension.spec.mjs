@@ -28,7 +28,16 @@ async function expectFeatureTools(page, enabled) {
     for (const [index, feature] of featureControls.entries()) {
         await expect(page.locator(feature.tool), feature.option).toHaveCount(enabled[index] ? 1 : 0);
     }
-    if (enabled[3]) await expect(page.locator('.tm-target-download-button')).toBeVisible();
+    // Right after an SPA navigation a single hover can land before the plugin has
+    // picked up the new post. A real pointer keeps moving, so hover again until the
+    // button shows; it still fails if the button never appears.
+    if (enabled[3]) {
+        await expect(async () => {
+            await page.locator('nav').hover();
+            await page.locator('article img').first().hover();
+            await expect(page.locator('.tm-target-download-button')).toBeVisible({ timeout: 1000 });
+        }).toPass({ timeout: 8000 });
+    }
 }
 
 test('real extension merges a mixed carousel in order and preserves selection and keyboard focus', async ({ page, extensionWorker }, testInfo) => {

@@ -21,7 +21,12 @@ export const test = base.extend({
         const photo = await sharp({ create: { width: 640, height: 480, channels: 3, background: '#517fa4' } }).jpeg().toBuffer();
         await context.route('**/*', async (route) => {
             const url = new URL(route.request().url());
-            if (url.origin === ORIGIN && route.request().resourceType() === 'document') {
+            const resourceType = route.request().resourceType();
+            // Besides navigations, serve the plugin's on-demand re-request of a post's own
+            // permalink (a fetch for the same page) from the fixture, so it stays offline.
+            const isPostPageRequest = route.request().method() === 'GET' &&
+                (resourceType === 'document' || (resourceType === 'fetch' && /\/post\//.test(url.pathname)));
+            if (url.origin === ORIGIN && isPostPageRequest) {
                 await route.fulfill({ contentType: 'text/html', body: fixtureHtml(url.pathname) });
             } else if (url.origin === ORIGIN && url.pathname === '/favicon.ico') {
                 await route.fulfill({ status: 204 });

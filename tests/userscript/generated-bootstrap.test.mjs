@@ -3,6 +3,8 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import vm from 'node:vm';
 
+import { SHARED_UI_MESSAGES } from '../../src/shared/i18n-messages.js';
+
 const GREASY_FORK_UPDATE_URL = 'https://update.greasyfork.org/scripts/584182/Threads%20Plugin.user.js';
 
 test('generated userscript preserves the Greasy Fork update endpoint', async () => {
@@ -72,11 +74,10 @@ test('generated userscript IIFE executes its real bootstrap and installs runtime
     }
     assert.equal(styles, 1);
     assert.equal(menus, 9);
-    assert.ok(menuLabels.some((label) => label.includes('Copy Original Link')));
-    assert.ok(menuLabels.some((label) => label.includes('Copy Post Text')));
-    assert.ok(menuLabels.some((label) => label.includes('Batch Download Panel')));
-    assert.ok(menuLabels.some((label) => label.includes('Per-image Download Button')));
-    assert.ok(menuLabels.some((label) => label.includes('Hover Scan Interval')));
+    const en = SHARED_UI_MESSAGES.en;
+    for (const key of ['copyOriginalLinkOption', 'copyPostTextOption', 'batchMediaDownloadOption', 'perMediaDownloadOption', 'hoverScanInterval']) {
+        assert.ok(menuLabels.some((label) => label.includes(en[key])), key);
+    }
     assert.ok(menuLabels.every((label) => !/[\u3400-\u9fff]/.test(label)));
     assert.equal(errors.length, 0);
     assert.ok(logs.some((line) => line.includes(`v${packageData.version} loaded`)));

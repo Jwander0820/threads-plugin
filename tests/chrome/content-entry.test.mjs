@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { SHARED_UI_MESSAGES } from '../../src/shared/i18n-messages.js';
 
 import {
     bootstrapChromeContent,
@@ -116,7 +117,7 @@ test('content bootstrap injects the active chrome.i18n runtime translator', asyn
         }
     });
 
-    assert.equal(runtimeOptions.message('copyCleanLink'), '複製原始連結（去除追蹤碼）');
+    assert.equal(runtimeOptions.message('copyCleanLink'), SHARED_UI_MESSAGES['zh-TW'].copyCleanLink);
     assert.equal(
         runtimeOptions.message('downloadRequested', { filename: 'photo.jpg' }),
         '已提出下載要求：photo.jpg'

@@ -112,7 +112,10 @@ function validateCatalogUsage(repositoryRoot) {
     return { passed: missing.length === 0, detail: missing.length ? `missing English keys: ${missing.join(', ')}` : '' };
 }
 
-function buildChecks(source, packageVersion, metadata, repositoryRoot) {
+// Checks cover metadata, privileges, localization, and security invariants of the
+// generated userscript. Feature behaviour is covered by the unit tests, not by
+// matching function names in the source.
+function buildChecks(packageVersion, metadata, repositoryRoot) {
     const { directives, runtimeSource } = metadata;
     const grantAllowlist = validateAllowlist(directives.get('grant') || [], EXPECTED_ALLOWLISTS.grant);
     const connectAllowlist = validateAllowlist(directives.get('connect') || [], EXPECTED_ALLOWLISTS.connect);
@@ -149,33 +152,13 @@ function buildChecks(source, packageVersion, metadata, repositoryRoot) {
         ['metadata has no @require', !(directives.get('require') || []).length],
         ['generated warning follows metadata', runtimeSource.trimStart().startsWith('// GENERATED FILE. DO NOT EDIT DIRECTLY.\n// Source files are under /src.')],
         ['strict-mode runtime', /\/\/ Source files are under \/src\.\r?\n'use strict';/.test(runtimeSource)],
-        ['single media download support', /GM_download/.test(source) && /downloadItem/.test(source)],
-        ['batch media modal support', /ensurePostMediaModal/.test(source) && /downloadModalItems/.test(source)],
-        ['copy post text support', /copyPostBlockText/.test(source) && /GM_setClipboard/.test(source)],
-        ['direct clean-link support', /copyPostBlockCleanLink/.test(source) && /buildCleanThreadsPostUrl/.test(source)],
-        ['native share clean-link support', /CLEAN_LINK_MENU_CLASS/.test(source) && /closeNativeShareMenu/.test(source)],
-        ['four independent userscript feature controls',
-            ['enableCopyOriginalLink', 'enableCopyPostText', 'enableBatchMediaDownload', 'enablePerMediaDownload']
-                .every((key) => runtimeSource.includes(key)) &&
-            /createFeatureOptionCommand/.test(runtimeSource)],
-        ['shared clean-link icon path', /CLEAN_LINK_ICON_PATH/.test(source) && /M245\.14 352\.14/.test(source) && /createLinkToolButton[\s\S]*CLEAN_LINK_ICON_PATH/.test(source) && /replaceCleanLinkMenuIcon[\s\S]*CLEAN_LINK_ICON_PATH/.test(source)],
-        ['native share icon style isolation', /path\.style\.setProperty\(["']fill["'],\s*["']currentColor["'],\s*["']important["']\)/.test(source) && /path\.style\.setProperty\(["']stroke["'],\s*["']none["'],\s*["']important["']\)/.test(source)],
-        ['native share labels use translator', /labelNode\.nodeValue = message\(["']cleanLinkMenuLabel["']\)/.test(source) && /message\(["']cleanLinkAction["']\)/.test(source)],
         ['localized catalogs are complete and aligned', catalogsComplete],
         ['English catalog covers runtime message keys', catalogUsage.passed, catalogUsage.detail],
         ['generated userscript contains both feature-toggle catalogs',
-            /Copy Original Link/.test(runtimeSource) &&
-            /Per-image Download Button/.test(runtimeSource) &&
-            /複製原始連結/.test(runtimeSource) &&
-            /單張下載按鈕/.test(runtimeSource)],
+            ['en', 'zh-TW'].every((locale) => ['copyOriginalLinkOption', 'perMediaDownloadOption']
+                .every((key) => runtimeSource.includes(SHARED_UI_MESSAGES[locale][key])))],
         ['generated userscript has no realized missing-key marker', !/\[missing:[A-Za-z]/.test(runtimeSource)],
         ['generated userscript does not use chrome i18n', !/chrome\.i18n/.test(runtimeSource)],
-        ['native share outer-control targeting', /findShareSvgInControl/.test(source) && /pathControlSvg/.test(source)],
-        ['quoted-post targeting support', /findBestPostInfoInNode/.test(source) && /findPostBlockRootFromShareButton/.test(source)],
-        ['post text cleanup support', /cleanPostTextFragment/.test(source)],
-        ['inline script scan guarded by content-aware WeakMap', /scannedScriptContents:\s*(?:\/\*[^*]*\*\/\s*)?new WeakMap/.test(source) && /scanInlineScriptsForVideoUrls/.test(source)],
-        ['plugin DOM mutation ignored', /new (?:window\.)?MutationObserver/.test(source) && /POST_TOOL_CLASS/.test(source) && /COPY_TOOL_CLASS/.test(source) && /LINK_TOOL_CLASS/.test(source)],
-        ['async runtime lifecycle', /createThreadsRuntime/.test(source) && /async function start/.test(source) && /async function stop/.test(source) && /async function updateOptions/.test(source)],
         ['shared code excludes privileged namespaces', !/(?:\bGM_|\bunsafeWindow\b|\bchrome\.)/.test(readSharedSource(repositoryRoot))],
         ['no obvious tracking or dynamic code', !/(sendBeacon|document\.cookie|localStorage|sessionStorage|analytics|eval\(|new Function)/.test(runtimeSource)]
     ];
@@ -201,7 +184,7 @@ export function verifyRepository(repositoryRoot, output = {}) {
         return { passed: false, failed: 1, total: 0 };
     }
 
-    const checks = buildChecks(source, packageVersion, metadata, repositoryRoot);
+    const checks = buildChecks(packageVersion, metadata, repositoryRoot);
     let failed = 0;
 
     for (const [label, passed, detail] of checks) {

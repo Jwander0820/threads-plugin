@@ -5,6 +5,28 @@ const ICON_OPEN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v
 const ICON_DOWNLOAD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>';
 const ICON_PLAY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5Z"/></svg>';
 
+// Threads switches theme without a stable public hook, so read what the page
+// actually paints and fall back to its known classes, then the OS preference.
+export function detectPageTheme(document, window) {
+    const parse = (color) => {
+        const match = String(color || '').match(/rgba?\(([^)]+)\)/i);
+        if (!match) return null;
+        const [r, g, b, a = 1] = match[1].split(/[\s,/]+/).filter(Boolean).map(Number);
+        if (![r, g, b, a].every(Number.isFinite) || a < 0.5) return null;
+        return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+    };
+    const root = document?.documentElement;
+    for (const element of [document?.body, root]) {
+        if (!element) continue;
+        const luminance = parse(window?.getComputedStyle?.(element)?.backgroundColor);
+        if (luminance != null) return luminance < 0.5 ? 'dark' : 'light';
+    }
+    const classes = root?.classList;
+    if (classes?.contains?.('__fb-dark-mode') || classes?.contains?.('dark') || root?.dataset?.theme === 'dark') return 'dark';
+    if (classes?.contains?.('__fb-light-mode') || classes?.contains?.('light') || root?.dataset?.theme === 'light') return 'light';
+    return window?.matchMedia?.('(prefers-color-scheme: dark)')?.matches ? 'dark' : 'light';
+}
+
 // UI and keyboard behavior live here; discovery and task execution stay injected.
 export function createMediaDialog({
     document, window, state, message, modalId: MODAL_ID,
@@ -117,7 +139,7 @@ export function createMediaDialog({
         const subtitle = modal.querySelector('.tm-modal-subtitle');
         const list = modal.querySelector('.tm-list');
 
-        modal.dataset.tmTheme = detectPageTheme();
+        modal.dataset.tmTheme = detectPageTheme(document, window);
         subtitle.textContent = `${message('postIdLabel')}: ${postInfo.postId}`;
         modal.querySelector('#tm-post-media-modal-title').textContent = message('modalTitle');
         for (const [action, key] of [
@@ -265,28 +287,6 @@ export function createMediaDialog({
         } else {
             previewVideo.addEventListener('loadedmetadata', applyPreviewMetadata, { once: true });
         }
-    }
-
-    // Threads switches theme without a stable public hook, so read what the page
-    // actually paints and fall back to its known classes, then the OS preference.
-    function detectPageTheme() {
-        const parse = (color) => {
-            const match = String(color || '').match(/rgba?\(([^)]+)\)/i);
-            if (!match) return null;
-            const [r, g, b, a = 1] = match[1].split(/[\s,/]+/).filter(Boolean).map(Number);
-            if (![r, g, b, a].every(Number.isFinite) || a < 0.5) return null;
-            return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
-        };
-        const root = document?.documentElement;
-        for (const element of [document?.body, root]) {
-            if (!element) continue;
-            const luminance = parse(window?.getComputedStyle?.(element)?.backgroundColor);
-            if (luminance != null) return luminance < 0.5 ? 'dark' : 'light';
-        }
-        const classes = root?.classList;
-        if (classes?.contains?.('__fb-dark-mode') || classes?.contains?.('dark') || root?.dataset?.theme === 'dark') return 'dark';
-        if (classes?.contains?.('__fb-light-mode') || classes?.contains?.('light') || root?.dataset?.theme === 'light') return 'light';
-        return window?.matchMedia?.('(prefers-color-scheme: dark)')?.matches ? 'dark' : 'light';
     }
 
     function escapeHtml(value) {
