@@ -4,21 +4,12 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
-### Fixed
-
-- The "Original Link" action in the Threads share sheet no longer disappears 12 seconds after the sheet opens. The timeout now only limits the wait for the sheet to appear; once the action is shown it stays until the sheet closes, the route changes, or the user clicks outside or presses Escape. Previously the native "Copy link" shifted into its place, so a late click copied the tracking link.
-
-### Changed
-
-- The privacy policy now states that it covers only the Chrome extension, not the Tampermonkey userscript. The demo website section is removed, so the packaged page, `PRIVACY.md`, and both demo-site privacy pages show the same extension-only policy.
-- Privacy policy wording now matches current behavior: consent can be enabled or revoked from the toolbar popup, opening the media download panel can trigger the one-time post-page lookup, the authoritative capture stop applies to open Threads tabs, and stored options include interaction-behavior settings.
-
 ## [5.4.0] - 2026-12-02
 
 ### Added
 
 - Toolbar popup with one switch to enable or pause the extension on Threads, the four page-feature switches, and a link to the full settings. It replaces opening the options page directly from the toolbar button and needs no new permission.
-- English demo page generated from the Chinese page and chosen automatically from the browser language. `PRIVACY.md` and both demo-site privacy pages are rendered from the extension's privacy policy so every copy stays identical; the policy now also covers the interactive demo website.
+- English demo page generated from the Chinese page and chosen automatically from the browser language. `PRIVACY.md` and both demo-site privacy pages are rendered from the extension's privacy policy so every copy stays identical.
 - Social preview cards for the demo site, and two easter eggs (the reply dialog decorations and the share recipient search).
 
 ### Changed
@@ -29,12 +20,15 @@ All notable changes to this project are documented in this file.
 - Use Taiwan-standard wording and consistent names across the plugin and demo site: "原始連結" (Original Link) for the tracking-free link, "下載面板" for the batch picker, "下載全部／下載選取項目" for its buttons and "隱私權政策".
 - Demo site: serve the demo photo as a 1000px WebP shown at a more compact size, align replies with the Threads layout, enlarge the feature icons, and match demo download filenames to the plugin's UTC timestamp format.
 - Clarify eligible capture queries and browser-managed login cookies during media lookup in the privacy policy.
+- The privacy policy now states that it covers only the Chrome extension, not the Tampermonkey userscript or the demo website, so the packaged page, `PRIVACY.md`, and both demo-site privacy pages show the same extension-only policy.
+- Privacy policy wording now matches current behavior: consent can be enabled or revoked from the toolbar popup, opening the media download panel can trigger the one-time post-page lookup, the authoritative capture stop applies to open Threads tabs, and stored options include interaction-behavior settings.
 
 ### Fixed
 
 - Clicks in the open media picker no longer trigger full-page rescans, which made selecting items lag, and timed scans pause while the picker is open.
 - Restoring defaults now also turns advanced network capture off (its default) while keeping page-content consent.
 - The options page consent status no longer falls back to "Loading…" after a setting is saved, defaults are restored or the interface language changes.
+- The "Original Link" action in the Threads share sheet no longer disappears 12 seconds after the sheet opens. The timeout now only limits the wait for the sheet to appear; once the action is shown it stays until the sheet closes, the route changes, or the user clicks outside or presses Escape. Previously the native "Copy link" shifted into its place, so a late click copied the tracking link.
 
 ## [5.3.5] - 2026-11-12
 
