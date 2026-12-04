@@ -115,9 +115,9 @@ Persistent extension storage contains normalized feature, interaction-behavior, 
 
 ## Build, test, and release flow
 
-`npm.cmd run build` generates both products and the deterministic Store promotional tile. `npm.cmd run verify` rebuilds and then checks userscript metadata/runtime bootstrap, MV3 structure and policies, documentation, tests, and source-to-output freshness. `npm.cmd run package:extension` rebuilds the extension and writes a sorted, fixed-timestamp ZIP plus SHA-256 file. `npm.cmd run verify:package` rejects unsafe, duplicate, missing, extra, empty, or byte-stale ZIP entries.
+`npm.cmd run build` generates both products, the demo-site pages, and the deterministic Store promotional images (small tile and marquee). `npm.cmd run verify` rebuilds and then checks userscript metadata/runtime bootstrap, MV3 structure and policies, documentation, tests, and source-to-output freshness. `npm.cmd run package:extension` rebuilds the extension and writes a sorted, fixed-timestamp ZIP plus SHA-256 file. `npm.cmd run verify:package` rejects unsafe, duplicate, missing, extra, empty, or byte-stale ZIP entries.
 
-Store release gates are intentionally distinct from normal development verification. `npm.cmd run verify:docs:release` also requires a public privacy URL, valid real-product screenshots, all 30 manual checks, and all seven sign-off fields. An unchecked human gate must remain visible and cannot be converted into an automated pass.
+Store release gates are intentionally distinct from normal development verification. `npm.cmd run verify:docs:release` also requires a public privacy URL, valid real-product screenshots, all 31 manual checks, and all seven sign-off fields. An unchecked human gate must remain visible and cannot be converted into an automated pass.
 
 The authoritative evidence ledger is `docs/TEST_MATRIX.md`; the step-by-step real-browser form is `docs/manual-test-checklist.md`; `docs/store-listing.md` is the maintained Store metadata source of truth.
 

@@ -10,4 +10,4 @@ await Promise.all([
     buildStoreAssets()
 ]);
 
-console.log('Built userscript, Chrome extension, demo-site privacy pages, and Store promotional asset.');
+console.log('Built userscript, Chrome extension, demo-site privacy pages, and Store promotional assets.');

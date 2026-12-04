@@ -10,7 +10,7 @@ before and after pressing **Switch theme**. Repeat with `&reverse=1` to check bo
 stylesheet orders. Hover each control and confirm the background follows the icon
 color. This fixture does not replace testing the installed products on Threads.
 
-For installed-product verification, confirm version 5.2.2, reload Threads, and
+For installed-product verification, confirm the version under test, reload Threads, and
 check download, copy-text and copy-link controls while switching the site's theme.
 When intentionally comparing an older and newer product together, only updated
 controls have the theme-isolation marker; old controls may retain their old color.

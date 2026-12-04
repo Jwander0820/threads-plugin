@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 
 import sharp from 'sharp';
 
-import { renderSmallPromo } from './build-store-assets.mjs';
+import { renderMarquee, renderSmallPromo } from './build-store-assets.mjs';
 import { REPOSITORY_ROOT } from './build-userscript.mjs';
 
 const RELEASE_MODE = process.argv.includes('--release');
@@ -188,6 +188,18 @@ if (storeAssetNames.includes('small-promo-440x280.png')) {
 checked += 1;
 if (smallPromoCurrent) console.log('PASS deterministic Store promotional tile current');
 else { failed += 1; console.error('FAIL deterministic Store promotional tile stale or missing'); }
+
+let marqueeCurrent = false;
+if (storeAssetNames.includes('marquee-1400x560.png')) {
+    const [actualMarquee, expectedMarquee] = await Promise.all([
+        readFile(resolve(STORE_ASSET_DIR, 'marquee-1400x560.png')),
+        renderMarquee()
+    ]);
+    marqueeCurrent = actualMarquee.equals(expectedMarquee);
+}
+checked += 1;
+if (marqueeCurrent) console.log('PASS deterministic Store marquee image current');
+else { failed += 1; console.error('FAIL deterministic Store marquee image stale or missing'); }
 
 const releaseFailures = [];
 const pending = [];
