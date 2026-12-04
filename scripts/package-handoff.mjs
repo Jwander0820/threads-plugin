@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { basename, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,13 +14,16 @@ import { packageBuiltExtension, ARTIFACTS_DIR } from './package-extension.mjs';
 const DETERMINISTIC_MTIME = new Date(2026, 0, 1, 0, 0, 0, 0);
 const ROOT_FILES = Object.freeze([
     '.gitignore',
-    'CHANGELOG.md',
     'LICENSE',
     'PRIVACY.md',
     'README.md',
     'package.json',
     'package-lock.json',
     'threads-plugin.user.js'
+]);
+// Kept only on the owner's machine (listed in .gitignore); included when present.
+const OPTIONAL_ROOT_FILES = Object.freeze([
+    'CHANGELOG.md'
 ]);
 const SOURCE_DIRECTORIES = Object.freeze([
     'config',
@@ -69,8 +73,10 @@ export async function packageProjectHandoff() {
     const sourceEntries = (await Promise.all(SOURCE_DIRECTORIES.map(collectDirectory))).flat();
     const distEntries = await collectDirectory('dist/chrome-extension');
     const chromeChecksumPath = `${chromePackage.zipPath}.sha256`;
+    const optionalRootFiles = OPTIONAL_ROOT_FILES.filter((archivePath) =>
+        existsSync(resolve(REPOSITORY_ROOT, archivePath)));
     const entries = [
-        ...ROOT_FILES.map((archivePath) => ({
+        ...[...ROOT_FILES, ...optionalRootFiles].map((archivePath) => ({
             archivePath,
             diskPath: resolve(REPOSITORY_ROOT, archivePath)
         })),

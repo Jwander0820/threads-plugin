@@ -14,6 +14,7 @@ const currentVersion = packageData.version;
 // Release records kept only on the owner's machine (listed in .gitignore). Their checks run
 // when the file is present and are skipped in a fresh clone.
 const LOCAL_ONLY_DOCS = new Set([
+    'CHANGELOG.md',
     'docs/TEST_MATRIX.md',
     'docs/SECURITY_REVIEW.md',
     'docs/store-listing.md',
@@ -113,15 +114,19 @@ for (const [path, phrases] of required) {
     else { failed += 1; console.error(`FAIL documented ${path}`); }
 }
 
-const changelogSource = await readFile(resolve(REPOSITORY_ROOT, 'CHANGELOG.md'), 'utf8');
+const changelogSource = await readDoc('CHANGELOG.md');
 const escapedVersion = currentVersion.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const currentReleaseEntry = new RegExp(
     `^## \\[${escapedVersion}\\] - \\d{4}-\\d{2}-\\d{2}$`,
     'm'
 ).test(changelogSource);
-checked += 1;
-if (currentReleaseEntry) console.log(`PASS changelog release entry ${currentVersion}`);
-else { failed += 1; console.error(`FAIL changelog release entry ${currentVersion}`); }
+if (changelogSource === null) {
+    console.log('SKIP changelog release entry (local-only changelog not present)');
+} else {
+    checked += 1;
+    if (currentReleaseEntry) console.log(`PASS changelog release entry ${currentVersion}`);
+    else { failed += 1; console.error(`FAIL changelog release entry ${currentVersion}`); }
+}
 
 const testMatrixSource = await readDoc('docs/TEST_MATRIX.md');
 if (testMatrixSource === null) {

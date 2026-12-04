@@ -46,6 +46,7 @@ docs/store-assets/usage-demo-*.mp4
 docs/store-assets/usage-demo-*.gif
 
 # Release records and manual test notes kept only on the owner's machine
+CHANGELOG.md
 docs/store-listing.md
 docs/TEST_MATRIX.md
 docs/manual-test-checklist.md
