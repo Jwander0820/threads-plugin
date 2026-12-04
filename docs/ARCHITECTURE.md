@@ -117,9 +117,9 @@ Persistent extension storage contains normalized feature, interaction-behavior, 
 
 `npm.cmd run build` generates both products, the demo-site pages, and the deterministic Store promotional images (small tile and marquee). `npm.cmd run verify` rebuilds and then checks userscript metadata/runtime bootstrap, MV3 structure and policies, documentation, tests, and source-to-output freshness. `npm.cmd run package:extension` rebuilds the extension and writes a sorted, fixed-timestamp ZIP plus SHA-256 file. `npm.cmd run verify:package` rejects unsafe, duplicate, missing, extra, empty, or byte-stale ZIP entries.
 
-Store release gates are intentionally distinct from normal development verification. `npm.cmd run verify:docs:release` also requires a public privacy URL, valid real-product screenshots, all 32 manual checks, and all seven sign-off fields. An unchecked human gate must remain visible and cannot be converted into an automated pass.
+Store release gates are intentionally distinct from normal development verification. `npm.cmd run verify:docs:release` also requires valid real-product screenshots and, when the owner's local release records are present, a public privacy URL, all manual checks, and all sign-off fields. An unchecked human gate must remain visible and cannot be converted into an automated pass.
 
-The authoritative evidence ledger is `docs/TEST_MATRIX.md`; the step-by-step real-browser form is `docs/manual-test-checklist.md`; `docs/store-listing.md` is the maintained Store metadata source of truth.
+Release evidence (test matrix, manual real-browser checklist, and Store listing draft) is kept outside the public repository; `verify:docs` checks those records only when they are present.
 
 `npm.cmd run test:browser` loads the actual built extension into an isolated persistent Chromium profile and exercises synthetic Threads pages with real content scripts, service worker, extension storage and clipboard. Coverage includes mixed carousels, reply ownership, SPA navigation, language/theme switching and consent revocation. See `tests/browser/README.md` for setup and scope. Offline fixtures make browser behavior repeatable; live Threads and the installed Tampermonkey manager remain separate release checks.
 

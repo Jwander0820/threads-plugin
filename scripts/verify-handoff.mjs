@@ -67,9 +67,6 @@ if (sidecar !== `${checksum}  ${basename(zipPath)}\n`) {
 for (const required of [
     'README.md',
     'docs/ARCHITECTURE.md',
-    'docs/SECURITY_REVIEW.md',
-    'docs/TEST_MATRIX.md',
-    'docs/store-listing.md',
     'package.json',
     'package-lock.json',
     'src/shared/threads-runtime.js',

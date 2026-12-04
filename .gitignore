@@ -44,3 +44,11 @@ AGENT.md
 # Usage animation videos: generated locally and uploaded to store pages by hand
 docs/store-assets/usage-demo-*.mp4
 docs/store-assets/usage-demo-*.gif
+
+# Release records and manual test notes kept only on the owner's machine
+docs/store-listing.md
+docs/TEST_MATRIX.md
+docs/manual-test-checklist.md
+docs/SECURITY_REVIEW.md
+tests/manual/
+scripts/serve-manual-check.mjs

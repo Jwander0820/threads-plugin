@@ -78,8 +78,6 @@ build 會更新根目錄的 Tampermonkey 成品 `threads-plugin.user.js`，並�
 專案結構、測試、安全與維護規則請參閱：
 
 - [架構說明](docs/ARCHITECTURE.md)
-- [測試矩陣](docs/TEST_MATRIX.md)
-- [安全審查](docs/SECURITY_REVIEW.md)
 
 ## License
 

@@ -10,27 +10,20 @@ Required to save a media URL chosen by the user. The content script cannot call 
 
 ## `storage`
 
-Required to store only the following.
+Required to store only:
 
-`chrome.storage.local`:
-
-- user-facing timing, feature and interaction-behavior options (including the interface language preference);
+- user-facing timing, feature, and interface-language options;
 - disclosure version and accept/decline state;
 - page-content processing state;
 - separate advanced network-capture opt-in state;
-- the most recent valid Threads document locale, used for automatic interface-language selection.
+- the last detected Threads page language, used to choose the interface language automatically;
+- temporary records of the extension's own downloads (download ID and owning tab) in `chrome.storage.session`, removed after the download or when the browser session ends.
 
-`chrome.storage.session` (cleared when the browser session ends or during download cleanup):
-
-- for each extension-initiated download, the download ID with its owning tab, document, Threads origin, and creation time, so the service worker can check or cancel only its own downloads after a restart. These records contain no media URL, filename, or file content.
-
-No post text, media URL, browsing history, cookies, credentials, analytics identifier, or downloaded file content is stored in Chrome storage. The toolbar popup (main switch, four feature switches, link to the settings page) uses the same stored options and requires no additional permission.
+No post text, media URL, browsing history, cookies, credentials, analytics identifier, or downloaded file content is stored in Chrome storage.
 
 ## `scripting`
 
-Required only for the optional advanced media resolver. It dynamically registers and unregisters the packaged `main-world-capture.js` content script with `world: "MAIN"`, and injects that same packaged file into an already-open consented top-frame tab when the user enables the option. When the user disables the option or revokes consent, it also runs the packaged `stopMainCaptureInPage` function in that tab's MAIN world to restore the fetch and XHR wrappers and lock capture for the current document.
-
-It is never used for remote or user-supplied code. Advanced capture is disabled by default and needs its own opt-in (an unchecked switch with its own explanation in the first-run disclosure, or a confirmation dialog in settings), is restricted to the four Threads match patterns, and is unregistered immediately when disabled or consent is revoked.
+Required only for the optional advanced media resolver. It dynamically registers and unregisters the packaged `main-world-capture.js` content script with `world: "MAIN"`, and injects that same packaged file into an already-open consented top-frame tab when the user enables the option. It also runs a packaged stop function in that tab to turn capture off when the option is disabled, consent is revoked, or the tab enters a sensitive Threads route.
 
 ## Host permissions
 
