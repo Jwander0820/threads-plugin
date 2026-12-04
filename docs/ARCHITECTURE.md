@@ -107,7 +107,7 @@ Chrome download initiation returns an ID immediately. The adapter polls only tha
 There are two independent gates:
 
 1. Page-content consent permits DOM processing and user-invoked copy/download controls.
-2. Advanced network capture is off by default and requires a second confirmation.
+2. Advanced network capture is off by default and requires its own opt-in: an unchecked switch in the first-run disclosure (counted only from a trusted change event, and applied only together with acceptance) or the confirmation dialog on the options page.
 
 Declining records an answered-but-disabled state, so the disclosure does not loop. Revoking clears both permissions. On stop, plugin DOM, styles, observers, event listeners, menu registrations, timers, pending operations, replay IDs, post contexts, media maps, and route state are removed or invalidated. Sensitive navigation stops page processing and capture before the normal reconciliation queue.
 
@@ -117,7 +117,7 @@ Persistent extension storage contains normalized feature, interaction-behavior, 
 
 `npm.cmd run build` generates both products, the demo-site pages, and the deterministic Store promotional images (small tile and marquee). `npm.cmd run verify` rebuilds and then checks userscript metadata/runtime bootstrap, MV3 structure and policies, documentation, tests, and source-to-output freshness. `npm.cmd run package:extension` rebuilds the extension and writes a sorted, fixed-timestamp ZIP plus SHA-256 file. `npm.cmd run verify:package` rejects unsafe, duplicate, missing, extra, empty, or byte-stale ZIP entries.
 
-Store release gates are intentionally distinct from normal development verification. `npm.cmd run verify:docs:release` also requires a public privacy URL, valid real-product screenshots, all 31 manual checks, and all seven sign-off fields. An unchecked human gate must remain visible and cannot be converted into an automated pass.
+Store release gates are intentionally distinct from normal development verification. `npm.cmd run verify:docs:release` also requires a public privacy URL, valid real-product screenshots, all 32 manual checks, and all seven sign-off fields. An unchecked human gate must remain visible and cannot be converted into an automated pass.
 
 The authoritative evidence ledger is `docs/TEST_MATRIX.md`; the step-by-step real-browser form is `docs/manual-test-checklist.md`; `docs/store-listing.md` is the maintained Store metadata source of truth.
 

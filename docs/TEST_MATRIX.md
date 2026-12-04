@@ -2,6 +2,34 @@
 
 > Historical 5.1.0 release evidence. For 5.2.0, the owner has initially confirmed the new language selection and four independent feature controls on 2026-08-24, and the automated suite has been rerun locally. This does not replace a new exact-ZIP clean-profile matrix, service-worker restart check, Tampermonkey regression run, checksum, or final release sign-off.
 
+## 5.4.1 checkpoint — 2026-12-05
+
+This checkpoint records the 5.4.1 rebuild that adds the redesigned first-run
+disclosure (the monochrome look shared with the media picker and options page,
+the Threads light/dark theme, and the embedded extension icon) and its optional
+advanced-capture switch. The version stays 5.4.1. It does not change the
+historical release sign-off below.
+
+| Gate | Evidence |
+| --- | --- |
+| Dual-platform build, contracts and generated freshness | `npm.cmd run verify` passed; userscript, extension bundles, locale catalogs, `PRIVACY.md`, both demo-site privacy pages and the generated English demo page all match their sources |
+| Node behavior and security regression suite | 343 tests passed, 0 failed, 0 skipped, including four new disclosure tests: the switch is off by default, a trusted change opts in together with page consent, a script-set switch or synthetic change event is reverted and never opts in, and declining ignores the switch |
+| Chrome integration suite | `npm.cmd run test:e2e` passed all 54 tests |
+| Installed-extension Chromium regression | `npm.cmd run test:browser` passed all 16 cases in 1.1 minutes against the freshly rebuilt `dist/chrome-extension`; `artifacts/browser/report.json`: 16 expected, 0 unexpected, 0 skipped, 0 flaky; duration 65495.785 ms; run began 2026-12-05 00:44 Asia/Taipei |
+| First-run disclosure fixture flows | Playwright with real pointer input against the built `content.js` and the e2e Chrome mock: switch on + "同意並啟用" stores page consent and advanced capture; accepting without touching the switch leaves capture off; a script-set switch followed by a synthetic `change` event is reverted and capture stays off; switch on + "暫不啟用" leaves both off. Dark and light themes, English, and a 375 px viewport rendered without page errors |
+| Floating download hover regression | `npm.cmd run test:hover`: one of three runs passed all 10 runtime and generated-userscript cases; the other two failed intermittently at the same expanded-view button bounding-box check (`tests/browser/hover-download-regression.mjs:173`, once in `runtime/scaled-scrollport`). The step exercises `src/shared/threads-runtime.js` and `threads-plugin.user.js`, neither of which changed in this build, so it is recorded as a pre-existing intermittent failure, not a regression |
+| Production ZIP | `npm.cmd run package:extension` and `npm.cmd run verify:package` passed for `artifacts/threads-plugin-chrome-5.4.1.zip`, SHA-256 `769478000d1aa5b762748712aa30453588e516784e141deb00ba30efa6acf9cf` |
+| Diff hygiene | `git diff --check` passed |
+
+Owner update, 2026-12-05: the owner reported that manual testing of this
+build is complete, including the new first-run disclosure in both themes and
+its advanced-capture switch (switch on, switch off, and switch on followed by
+"暫不啟用"); the matching item in `docs/manual-test-checklist.md` is checked.
+The test used the working-tree build, and the ZIP above was packaged afterwards
+from the same sources. Browser and Tampermonkey versions were not recorded, so
+the ledger title, release-gate versions and formal sign-off fields stay
+unchanged.
+
 ## 5.4.0 automated checkpoint — 2026-12-02
 
 This checkpoint records automated evidence for the 5.4.0 working tree (toolbar
@@ -184,6 +212,7 @@ The browser-control surface cannot automate `chrome://extensions` and did not yi
 | Decline persists without repeated disclosure | consent/disclosure tests and fixture | PASS — owner reported |
 | Existing tab reacts to page-content accept; advanced disable/revoke stops and permanently locks that document's MAIN controller | lifecycle queue, service-worker, and MAIN integration tests | PASS — owner reported |
 | Network capture requires independent second confirmation | options dialog tests and fixture | PASS — owner reported |
+| First-run advanced-capture switch is off by default, counts only a trusted change, applies only with "同意並啟用", and is ignored on "暫不啟用" | disclosure tests and 5.4.1 fixture flows | PASS — owner reported for 5.4.1 on 2026-12-05 |
 | Dynamic MAIN registration is exact, repaired, and removed on revoke; same-document re-enable remains locked until reload/new document | capture-registration, service-worker, and MAIN runtime tests | PASS — owner reported |
 | Login/messages/settings/account routes fail closed | route, content, MAIN, and download tests; fixture `/messages/` | PASS — owner reported |
 | In-flight response work cannot parse or post after stop/route change | abort, content-issued/monotonic generation, A→B→A fetch, and XHR tests | PASS — owner reported |

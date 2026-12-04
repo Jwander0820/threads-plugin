@@ -30,7 +30,7 @@ No post text, media URL, browsing history, cookies, credentials, analytics ident
 
 Required only for the optional advanced media resolver. It dynamically registers and unregisters the packaged `main-world-capture.js` content script with `world: "MAIN"`, and injects that same packaged file into an already-open consented top-frame tab when the user enables the option. When the user disables the option or revokes consent, it also runs the packaged `stopMainCaptureInPage` function in that tab's MAIN world to restore the fetch and XHR wrappers and lock capture for the current document.
 
-It is never used for remote or user-supplied code. Advanced capture is disabled by default, has a second disclosure, is restricted to the four Threads match patterns, and is unregistered immediately when disabled or consent is revoked.
+It is never used for remote or user-supplied code. Advanced capture is disabled by default and needs its own opt-in (an unchecked switch with its own explanation in the first-run disclosure, or a confirmation dialog in settings), is restricted to the four Threads match patterns, and is unregistered immediately when disabled or consent is revoked.
 
 ## Host permissions
 

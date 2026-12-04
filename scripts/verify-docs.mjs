@@ -246,7 +246,7 @@ releaseGate(
 
 const manualItems = manualSource.match(/^- \[[ xX]\]/gm) || [];
 const uncheckedManualItems = (manualSource.match(/^- \[ \]/gm) || []).length;
-releaseGate('manual checklist retains all 31 required items', manualItems.length === 31);
+releaseGate('manual checklist retains all 32 required items', manualItems.length === 32);
 releaseGate('all manual checklist items checked', uncheckedManualItems === 0);
 for (const field of [
     'Tester',

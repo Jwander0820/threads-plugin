@@ -23,6 +23,11 @@ test('real disclosure catalogs render every label in automatic and manual locale
 function createFixture() {
     const listeners = new Map();
     const buttons = [{ disabled: false }, { disabled: false }];
+    const captureSwitch = {
+        checked: false,
+        disabled: false,
+        addEventListener(type, listener) { listeners.set('network-capture:' + type, listener); }
+    };
     const root = {
         id: '',
         innerHTML: '',
@@ -31,6 +36,7 @@ function createFixture() {
         appendChild() {},
         remove() { this.removed = true; },
         querySelector(selector) {
+            if (selector.includes('network-capture')) return captureSwitch;
             const button = selector.includes('accept') ? buttons[0] : buttons[1];
             return {
                 ...button,
@@ -38,7 +44,7 @@ function createFixture() {
                 focus() {}
             };
         },
-        querySelectorAll() { return buttons; }
+        querySelectorAll() { return [...buttons, captureSwitch]; }
     };
     const document = {
         documentElement: { appendChild() {} },
@@ -47,8 +53,78 @@ function createFixture() {
             return tagName === 'div' ? root : { textContent: '' };
         }
     };
-    return { buttons, document, listeners, root };
+    return { buttons, captureSwitch, document, listeners, root };
 }
+
+const TEST_MESSAGES = {
+    disclosureHeading: 'Choose Whether to Allow Page Content Processing',
+    disclosureIntro: 'Local processing only.',
+    disclosureNetworkCaptureLabel: 'Advanced network response capture',
+    disclosureNetworkCaptureBadge: 'Optional',
+    disclosureNetworkCaptureHint: 'Finds media URLs locally.',
+    disclosureAccept: 'Agree and Enable',
+    disclosureDecline: 'Not Now'
+};
+
+async function settleWith(fixture, action) {
+    fixture.listeners.get(`[data-action="${action}"]:click`)({ isTrusted: true });
+    await Promise.resolve();
+    await Promise.resolve();
+}
+
+function showWithRecorder(fixture) {
+    const calls = { accepted: [], declined: [] };
+    showDisclosure({
+        document: fixture.document,
+        onAccept: async (consent) => { calls.accepted.push(consent); },
+        onDecline: async (consent) => { calls.declined.push(consent); },
+        getMessage: (key) => TEST_MESSAGES[key]
+    });
+    return calls;
+}
+
+test('advanced capture stays off when accepting without touching the switch', async () => {
+    const fixture = createFixture();
+    const calls = showWithRecorder(fixture);
+    assert.match(fixture.root.innerHTML, /role="switch"/);
+    assert.doesNotMatch(fixture.root.innerHTML, /\bchecked\b/);
+    await settleWith(fixture, 'accept');
+    assert.equal(calls.accepted.length, 1);
+    assert.equal(calls.accepted[0].pageContentProcessingEnabled, true);
+    assert.equal(calls.accepted[0].networkCaptureEnabled, false);
+});
+
+test('a trusted switch change opts into advanced capture together with page consent', async () => {
+    const fixture = createFixture();
+    const calls = showWithRecorder(fixture);
+    fixture.captureSwitch.checked = true;
+    fixture.listeners.get('network-capture:change')({ isTrusted: true });
+    await settleWith(fixture, 'accept');
+    assert.equal(calls.accepted[0].pageContentProcessingEnabled, true);
+    assert.equal(calls.accepted[0].networkCaptureEnabled, true);
+});
+
+test('synthetic switch changes are reverted and never enable advanced capture', async () => {
+    const fixture = createFixture();
+    const calls = showWithRecorder(fixture);
+    fixture.captureSwitch.checked = true;
+    fixture.listeners.get('network-capture:change')({ isTrusted: false });
+    assert.equal(fixture.captureSwitch.checked, false);
+    fixture.captureSwitch.checked = true; // flipped without any event at all
+    await settleWith(fixture, 'accept');
+    assert.equal(calls.accepted[0].networkCaptureEnabled, false);
+});
+
+test('declining ignores the advanced capture switch', async () => {
+    const fixture = createFixture();
+    const calls = showWithRecorder(fixture);
+    fixture.captureSwitch.checked = true;
+    fixture.listeners.get('network-capture:change')({ isTrusted: true });
+    await settleWith(fixture, 'decline');
+    assert.equal(calls.accepted.length, 0);
+    assert.equal(calls.declined[0].pageContentProcessingEnabled, false);
+    assert.equal(calls.declined[0].networkCaptureEnabled, false);
+});
 
 test('disclosure ignores synthetic clicks and accepts trusted clicks', async () => {
     const fixture = createFixture();
@@ -57,14 +133,7 @@ test('disclosure ignores synthetic clicks and accepts trusted clicks', async () 
         document: fixture.document,
         onAccept: async () => { accepted += 1; },
         onDecline: async () => {},
-        getMessage: (key) => ({
-            disclosureHeading: 'Choose Whether to Allow Page Content Processing',
-            disclosureIntro: 'Local processing only.',
-            disclosureAdvancedStrong: 'Advanced capture remains off. ',
-            disclosureAdvancedBody: 'Separate consent is required.',
-            disclosureAccept: 'Agree and Enable',
-            disclosureDecline: 'Not Now'
-        })[key]
+        getMessage: (key) => TEST_MESSAGES[key]
     });
     assert.match(fixture.root.innerHTML, /Choose Whether to Allow Page Content Processing/);
     assert.match(fixture.root.innerHTML, /Agree and Enable/);

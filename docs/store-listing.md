@@ -29,7 +29,7 @@ Threads Plugin 在 Threads 貼文旁加入一組由使用者主動操作的匯�
 
 隱私處理採 opt-in。擴充功能在使用者同意頁面揭露前保持休眠，不掃描貼文 DOM，也不啟動網路回應擷取。啟用後，才會在本機處理目前 Threads 頁面上的貼文內容（貼文文字、貼文作者的公開帳號、發文時間、貼文與媒體 URL、貼文代碼、媒體類型與必要的頁面結構），並即時處理操作按鈕所需的 click、pointer、scroll 與 keyboard 事件；這些事件不會被記錄。擴充功能不辨識你登入的 Threads 帳號，也不建立瀏覽紀錄。
 
-進階網路回應擷取是另一個預設關閉的選項，必須再次確認；只檢查動態、貼文、個人檔案與搜尋這幾類貼文列表的 Threads GraphQL 回應（帳號、訊息與洞察報告類排除），原始 response body 不會傳到 service worker、開發者或外部伺服器。使用者可獨立關閉進階擷取或撤銷全部同意（工具列小視窗的總開關關閉等同撤銷同意，並一併關閉進階擷取；重新開啟不會恢復進階擷取）；這會權威地終止並永久鎖定目前 document 的 MAIN controller，頁面程式或再次注入都無法重啟。若在同一既開分頁重新啟用進階擷取，必須 reload 或開啟新 document。
+進階網路回應擷取是另一個預設關閉的選項，必須另外開啟（首次說明視窗與設定頁都有它自己的開關與說明）；只檢查動態、貼文、個人檔案與搜尋這幾類貼文列表的 Threads GraphQL 回應（帳號、訊息與洞察報告類排除），原始 response body 不會傳到 service worker、開發者或外部伺服器。使用者可獨立關閉進階擷取或撤銷全部同意（工具列小視窗的總開關關閉等同撤銷同意，並一併關閉進階擷取；重新開啟不會恢復進階擷取）；這會權威地終止並永久鎖定目前 document 的 MAIN controller，頁面程式或再次注入都無法重啟。若在同一既開分頁重新啟用進階擷取，必須 reload 或開啟新 document。
 
 Threads Plugin 沒有開發者後端、analytics、廣告或追蹤，不出售資料。使用者要求下載時，Chrome 會向所選媒體原有且已核准的 Threads／Instagram／CDN host 發出必要 HTTPS 請求；若目前頁面沒有該貼文的媒體位址，分頁會重新請求該貼文自己的 Threads 頁面一次（同來源、每則貼文 30 秒內最多一次、敏感路徑不發出）並在本機讀出位址；複製時，所選文字或連結會寫入作業系統剪貼簿。完整說明見公開隱私權政策。
 
@@ -76,7 +76,7 @@ After consent, the extension processes only the post content needed to provide i
 
 Optional advanced media capture
 
-Advanced network-response capture is a separate option that is disabled by default and requires an additional confirmation. When enabled, it inspects only Threads feed, post, profile, and search responses on supported, non-sensitive routes to improve media detection. Account, messaging, and insights responses are excluded.
+Advanced network-response capture is a separate option that is disabled by default and must be turned on separately, with its own switch and explanation in the first-run disclosure or in settings. When enabled, it inspects only Threads feed, post, profile, and search responses on supported, non-sensitive routes to improve media detection. Account, messaging, and insights responses are excluded.
 
 Raw response bodies are not sent to the extension service worker, the developer, or an external server. You may disable advanced capture independently or revoke all consent at any time; turning off the toolbar popup's main switch also revokes consent and disables advanced capture, and turning it back on does not restore advanced capture. Re-enabling advanced capture in an already-open tab requires reloading the page or opening a new document.
 
@@ -156,7 +156,7 @@ Dashboard certifications 全部應與程式碼及公開政策一致：
 
 - Website content（含貼文作者的公開帳號）與必要 UI events：只在明確同意後於本機處理，以完成使用者要求；UI events 不記錄。
 - 目前 Threads 網址：用於判斷支援／敏感頁面或換頁，並產生貼文連結，不建立瀏覽紀錄。
-- 進階 GraphQL response inspection（限動態／貼文／個人檔案／搜尋類）：第二層 opt-in、預設關閉。
+- 進階 GraphQL response inspection（限動態／貼文／個人檔案／搜尋類）：獨立 opt-in（首次揭露中的獨立開關或設定頁的確認視窗）、預設關閉。
 - 使用者按下載且頁面沒有媒體位址時的同來源貼文頁面重新請求：只在使用者操作後觸發，每則貼文 30 秒內最多一次。
 - 開發者收集、analytics、profiling、廣告、追蹤、資料出售：無。
 - Remote code：無。
@@ -186,9 +186,9 @@ Dashboard certifications 全部應與程式碼及公開政策一致：
 公開貼文的基本流程不需要把登入憑證放進 repo。可貼給 reviewer：
 
 1. 安裝 extension 後開啟 `https://www.threads.com/` 或任一公開、含圖片／影片的 Threads 貼文。
-2. 首次只會看到頁面內容處理揭露；按「同意並啟用」後才會出現下載與複製控制項。按「暫不啟用」會保持休眠且不重複提示。
+2. 首次只會看到頁面內容處理揭露，裡面的「進階網路回應擷取」開關預設關閉；按「同意並啟用」後才會出現下載與複製控制項，只有先打開該開關才會一併啟用進階擷取。按「暫不啟用」會保持休眠且不重複提示，開關狀態不會生效。
 3. 在公開貼文測試單張媒體下載、下載面板（下載全部／下載選取項目）、貼文文字複製與原始連結複製。下載會寫入 Chrome Downloads；複製結果會寫入系統剪貼簿。
-4. 點工具列的 extension action icon 開啟小視窗：可看到「在 Threads 上啟用」總開關與四項頁面功能開關；點「更多設定」開啟完整設定頁。進階網路回應擷取只在設定頁，預設關閉；勾選時會先出現第二層揭露，取消不會啟用。確認啟用後，依提示 reload 已開啟的 Threads 分頁（建立新 document）。
+4. 點工具列的 extension action icon 開啟小視窗：可看到「在 Threads 上啟用」總開關與四項頁面功能開關；點「更多設定」開啟完整設定頁。小視窗不含進階網路回應擷取；設定頁的進階擷取開關反映目前狀態（首次未一併開啟時為關閉），勾選時會先出現第二層揭露，取消不會啟用。確認啟用後，依提示 reload 已開啟的 Threads 分頁（建立新 document）。
 5. 從設定頁停用進階擷取；目前 document 的 fetch/XHR wrapper 應立即還原並永久鎖定，頁面內容工具仍依第一層同意運作。在不 reload 的同一 document 重新啟用時，capture 應維持停止；reload 或開啟新 document 後才可再次啟動。再撤銷全部同意，控制項應立即移除，重新同意前維持休眠。小視窗總開關關閉等同撤銷同意並一併關閉進階擷取；重新開啟總開關只恢復頁面功能，不會恢復進階擷取，須回設定頁重新確認。
 6. 瀏覽 `/login/`、`/messages/` 或 `/settings/` 等敏感路徑時，不應出現揭露或功能控制項，也不應啟動 capture。
 

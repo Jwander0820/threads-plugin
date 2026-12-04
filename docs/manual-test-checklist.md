@@ -70,6 +70,7 @@ The automated restart integration reconstructs a fresh worker instance, reconcil
 
 - [x] With storage cleared, open `https://www.threads.com/`; confirm only the disclosure appears and no Threads Plugin media/copy controls exist behind it.
 - [x] Choose **暫不啟用**; reload and confirm no disclosure and no plugin controls.
+- [x] With storage cleared again, confirm the disclosure follows the Threads light/dark theme and shows the extension icon; turn on the **進階網路回應擷取** switch and choose **同意並啟用**, then confirm options shows advanced capture enabled. Repeat with the switch left off and confirm advanced capture stays off; repeat with the switch on but **暫不啟用** and confirm both stay off. (Added and owner-reported for 5.4.1 on 2026-12-05.)
 - [x] Open extension options, choose **同意並啟用**; return to the already-open Threads tab and confirm controls appear without a reload.
 - [x] Enable advanced capture; confirm the second disclosure appears before the toggle becomes enabled.
 - [x] Disable advanced capture; confirm the option is off, service-worker DevTools shows no registered `threads-plugin-main-capture-v1` script, and the already-open document's fetch/XHR wrappers are immediately restored.
