@@ -14,11 +14,9 @@ export const MARQUEE_OUTPUT = resolve(STORE_ASSET_DIR, 'marquee-1400x560.png');
 const SMALL_PROMO_SPEC = Object.freeze({ width: 440, height: 280, glyphHeight: 202 });
 const MARQUEE_SPEC = Object.freeze({ width: 1400, height: 560, glyphHeight: 403 });
 
-// 呼應展示頁與截圖的暖紙色系（#faf8f5 中心漸層至 #e9e1d6 邊緣）與品牌墨色（#252330），
-// 避免純白底在 Chrome 商店淺色背景失去卡片邊界感，同時維持簡約置中圖案構圖。
-const PAPER_CENTER = '#faf8f5';
-const PAPER_MID = '#f3eee7';
-const PAPER_EDGE = '#e9e1d6';
+// 純白底（#ffffff）配品牌墨色（#252330）的簡約置中構圖。
+// Chrome 商店會把宣傳圖放在自己的淺色卡片容器裡，白底仍有邊界，不需另外加底色。
+const BACKGROUND_HEX = '#ffffff';
 const INK_HEX = '#252330';
 
 // icon.svg 內白色主視覺線條在 1254×1254 viewBox 中的精確幾何邊界（x: 224..1050, y: 149..1105）。
@@ -52,14 +50,7 @@ async function renderPromoBanner({ width, height, glyphHeight }) {
 
     const svg = Buffer.from(
         `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" shape-rendering="geometricPrecision">` +
-        '<defs>' +
-        '<radialGradient id="bg" cx="50%" cy="48%" r="72%">' +
-        `<stop offset="0%" stop-color="${PAPER_CENTER}"/>` +
-        `<stop offset="58%" stop-color="${PAPER_MID}"/>` +
-        `<stop offset="100%" stop-color="${PAPER_EDGE}"/>` +
-        '</radialGradient>' +
-        '</defs>' +
-        `<rect width="${width}" height="${height}" fill="url(#bg)"/>` +
+        `<rect width="${width}" height="${height}" fill="${BACKGROUND_HEX}"/>` +
         `<g transform="translate(${translateX.toFixed(4)} ${translateY.toFixed(4)}) scale(${scale.toFixed(6)})" fill="${INK_HEX}" fill-rule="evenodd">` +
         glyphPaths.map((d) => `<path d="${d}"/>`).join('') +
         '</g>' +
