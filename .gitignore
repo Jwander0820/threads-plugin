@@ -39,7 +39,7 @@ coverage/
 
 # Local planning/reference assets not shipped by either target
 assets/
-AGENT.md
+AGENTS.md
 CLAUDE.md
 
 # Usage animation videos: generated locally and uploaded to store pages by hand
