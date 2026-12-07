@@ -7,6 +7,8 @@ Desktop.ini
 *~
 .idea/
 .vscode/
+.claude/
+.tmp.driveupload/
 
 # Logs
 *.log
