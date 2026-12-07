@@ -17,7 +17,7 @@ Required to store only:
 - page-content processing state;
 - separate advanced network-capture opt-in state;
 - the last detected Threads page language, used to choose the interface language automatically;
-- temporary records of the extension's own downloads (download ID and owning tab) in `chrome.storage.session`, removed after the download or when the browser session ends.
+- temporary records of the extension's own downloads in `chrome.storage.session`: each download ID with its owning tab, document, Threads origin and creation time, so the extension can check or cancel only its own downloads after a service-worker restart. They hold no media URL, filename or file content, and are removed during download cleanup or when the browser session ends.
 
 No post text, media URL, browsing history, cookies, credentials, analytics identifier, or downloaded file content is stored in Chrome storage.
 
