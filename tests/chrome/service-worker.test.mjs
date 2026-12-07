@@ -242,8 +242,8 @@ test('bootstrap is idempotent within one worker and its reconcile queue recovers
     assert.equal(environment.onChanged.listeners.length, 1);
     // The toolbar popup replaces the old click-to-open-settings handler.
     assert.equal(environment.onClicked.listeners.length, 0);
-    assert.equal(environment.onTabRemoved.listeners.length, 1);
-    assert.equal(environment.onTabUpdated.listeners.length, 1);
+    assert.equal(environment.onTabRemoved.listeners.length, 0);
+    assert.equal(environment.onTabUpdated.listeners.length, 0);
     await assert.rejects(worker.ready, /simulated registration read failure/);
 
     assert.deepEqual(
@@ -255,21 +255,48 @@ test('bootstrap is idempotent within one worker and its reconcile queue recovers
     assert.equal(environment.calls.filter(([kind]) => kind === 'execute').length, 1);
 });
 
-test('worker tab events clean up only downloads created for that tab', async () => {
-    for (const eventName of ['onTabRemoved', 'onTabUpdated']) {
-        const persistentState = createPersistentState(acceptPageDisclosure());
-        const environment = createWorkerEnvironment(persistentState);
-        await bootstrapServiceWorker(environment.extensionApi).ready;
-        await dispatchMessage(environment, {
-            type: 'DOWNLOAD_MEDIA', url: 'https://scontent.cdninstagram.com/photo.jpg',
-            filename: 'photo.jpg', expectedType: 'image'
-        });
-        persistentState.downloadSessions['threadsDownload:99'] = { tabId: 99, createdAt: Date.now() };
-        environment[eventName].fire(9, { status: 'loading' });
-        await new Promise((resolve) => setImmediate(resolve));
-        assert.deepEqual(environment.calls.filter(([kind]) => kind === 'cancel-download'), [['cancel-download', 73]]);
-        assert.deepEqual(Object.keys(persistentState.downloadSessions), ['threadsDownload:99']);
-    }
+test('navigating or closing a tab leaves its started downloads running', async () => {
+    const persistentState = createPersistentState(acceptPageDisclosure());
+    const environment = createWorkerEnvironment(persistentState);
+    await bootstrapServiceWorker(environment.extensionApi).ready;
+    await dispatchMessage(environment, {
+        type: 'DOWNLOAD_MEDIA', url: 'https://scontent.cdninstagram.com/photo.jpg',
+        filename: 'photo.jpg', expectedType: 'image'
+    });
+    environment.onTabUpdated.fire(9, { url: 'https://www.threads.com/@other' });
+    environment.onTabUpdated.fire(9, { status: 'loading' });
+    environment.onTabRemoved.fire(9, {});
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(environment.calls.filter(([kind]) => kind === 'cancel-download'), []);
+    assert.deepEqual(Object.keys(persistentState.downloadSessions), ['threadsDownload:73']);
+});
+
+test('revoking page consent cancels every started download, even after its tab closed', async () => {
+    const persistentState = createPersistentState(acceptPageDisclosure());
+    const environment = createWorkerEnvironment(persistentState);
+    await bootstrapServiceWorker(environment.extensionApi).ready;
+    await dispatchMessage(environment, {
+        type: 'DOWNLOAD_MEDIA', url: 'https://scontent.cdninstagram.com/photo.jpg',
+        filename: 'photo.jpg', expectedType: 'image'
+    });
+    persistentState.downloadSessions['threadsDownload:99'] = { tabId: 99, createdAt: Date.now() };
+    environment.onTabRemoved.fire(9, {});
+
+    // Turning advanced capture on is still consent: nothing is cancelled.
+    persistentState.consent = setNetworkCaptureConsent(acceptPageDisclosure(), true);
+    environment.onChanged.fire({ [CONSENT_STORAGE_KEY]: { newValue: persistentState.consent } }, 'local');
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(environment.calls.filter(([kind]) => kind === 'cancel-download'), []);
+
+    persistentState.consent = null;
+    environment.onChanged.fire({ [CONSENT_STORAGE_KEY]: { newValue: null } }, 'local');
+    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(
+        environment.calls.filter(([kind]) => kind === 'cancel-download').map(([, id]) => id).sort(),
+        [73, 99]
+    );
+    assert.deepEqual(persistentState.downloadSessions, {});
 });
 
 test('consent revoked during enable reconciliation cannot inject stale MAIN capture', async () => {

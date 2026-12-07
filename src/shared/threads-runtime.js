@@ -1,4 +1,4 @@
-import { cleanPostTextFragment, createPostTextExtractor, getRenderedPostText } from './post-text.js';
+import { cleanPostTextFragment, createPostTextExtractor, getRenderedPostText, preferAuthoredCaption } from './post-text.js';
 import {
     resolveImageUrl,
     selectPostBoundVideoUrl,
@@ -33,6 +33,7 @@ import { createMessageFormatter } from './i18n.js';
 import { SHARED_UI_MESSAGES } from './i18n-messages.js';
 import {
     buildPostRefetchUrl,
+    collectPostCaptions,
     collectStructuredMediaUrls,
     extractInlineJsonScriptTexts,
     mergeStructuredMediaRecords,
@@ -72,10 +73,20 @@ export async function createThreadsRuntime({
     const LINK_TOOL_CLASS = 'tm-post-link-tool-button';
     const CLEAN_LINK_MENU_CLASS = 'tm-clean-link-menu-item';
     const POST_BOUNDARY_SELECTOR = 'article,[role="article"],[data-pressable-container]';
-    const SHARE_SVG_CANDIDATE_SELECTOR = 'svg[aria-label],button svg,[role="button"] svg,a svg,[tabindex="0"] svg';
     const THREADS_SHARE_GLYPH_PREFIX_TOKENS = [
         'M', 7.2474, 1.49853, 'C', 4.18324, -0.187039, 0.600262, 2.64309, 1.53038, 6.01431
     ];
+    // Ephemeral ("N hours left") and close-friends posts cannot be shared, so
+    // their action row has no share icon. The native reply bubble (and repost,
+    // when present) marks that row instead. Each glyph is matched by its opening
+    // and by a later run without arc flags, which minifiers may merge.
+    const THREADS_REPLY_GLYPH_PREFIX_TOKENS = ['M', 12, 3, 'a', 9, 9];
+    const THREADS_REPLY_GLYPH_RUN_TOKENS = ['c', 1.414, 0, 2.75, -0.325, 3.937, -0.904];
+    // After the viewer replies, the reply control draws a filled bubble with a check.
+    const THREADS_REPLIED_GLYPH_PREFIX_TOKENS = ['M', 12, 1, 'C', 18.0654, 1, 23, 5.93457];
+    const THREADS_REPLIED_GLYPH_RUN_TOKENS = ['L', 22.9834, 21.8203];
+    const THREADS_REPOST_GLYPH_PREFIX_TOKENS = ['M', 4.516, 6.999, 'a', 8.99, 8.99];
+    const THREADS_REPOST_GLYPH_RUN_TOKENS = ['C', 8.278, 1, 4.99, 2.848, 3, 5.674, 'V', 3];
     const CLEAN_LINK_ICON_PATH = 'M245.14 352.14c8.49-8.49 22.27-8.49 30.76 0 8.5 8.5 8.5 22.27 0 30.76l-58.53 58.54c-20.35 20.34-47.15 30.51-73.94 30.51s-53.6-10.17-73.94-30.51c-20.34-20.35-30.52-47.15-30.52-73.94 0-26.78 10.18-53.6 30.52-73.94l58.53-58.53c8.5-8.5 22.27-8.5 30.77 0 8.49 8.49 8.49 22.27 0 30.76l-58.54 58.53c-11.84 11.85-17.77 27.51-17.77 43.18 0 15.67 5.93 31.33 17.77 43.17 11.85 11.85 27.51 17.78 43.18 17.78 15.67 0 31.33-5.93 43.17-17.77l58.54-58.54zm46.1-92.68c8.47 8.48 8.47 22.24 0 30.71-8.48 8.47-22.23 8.47-30.71 0l-39.78-39.78c-8.47-8.48-8.47-22.23 0-30.71 8.48-8.47 22.23-8.47 30.71 0l39.78 39.78zm45.28 245.07-25.07 5.19c-3.24.66-6.43-1.44-7.09-4.68l-16.18-78.09a6.006 6.006 0 0 1 4.66-7.11l25.05-5.29c3.27-.65 6.45 1.44 7.11 4.69l16.21 78.2c.66 3.25-1.44 6.43-4.69 7.09zM178.82 6.26 203.39.18c3.22-.8 6.48 1.17 7.28 4.38l19.46 77.29c.8 3.23-1.16 6.5-4.39 7.31l-24.8 6.28c-3.23.8-6.5-1.16-7.31-4.38l-19.46-77.43c-.81-3.23 1.16-6.5 4.38-7.31l.27-.06zm264.17 419.63-17.86 18.43a6.03 6.03 0 0 1-8.52 0l-57.22-55.51a6.015 6.015 0 0 1-.11-8.5l17.8-18.39c2.32-2.38 6.13-2.44 8.51-.12l57.28 55.58a6.027 6.027 0 0 1 .12 8.51zm68.81-112.11-6.62 24.69c-.85 3.21-4.15 5.12-7.37 4.26l-77.08-20.62c-3.22-.86-5.12-4.16-4.27-7.38l6.64-24.72c.86-3.21 4.16-5.12 7.38-4.27l77.05 20.67c3.21.85 5.12 4.16 4.27 7.37zM.38 201.65l6.97-24.15a6.025 6.025 0 0 1 7.42-4.11l76.66 21.79c3.2.91 5.05 4.25 4.15 7.45l-6.96 24.61a6.034 6.034 0 0 1-7.42 4.17L4.38 209.55a6.035 6.035 0 0 1-4.15-7.45l.15-.45zM65.14 87.17l17.84-17.81c2.35-2.34 6.17-2.33 8.51.02l56.38 56.41c2.33 2.35 2.33 6.15 0 8.49l-18.06 18.11a6.014 6.014 0 0 1-8.5.02L64.85 95.97a6.03 6.03 0 0 1 0-8.52l.29-.28zm200.98 71.28c-8.49 8.5-22.27 8.5-30.76 0-8.5-8.49-8.5-22.26 0-30.76l59.26-59.26 1.38-1.27c20.23-19.51 46.43-29.26 72.56-29.26 26.78 0 53.58 10.18 73.93 30.53 20.35 20.35 30.53 47.16 30.53 73.94 0 26.79-10.18 53.59-30.52 73.94l-59.26 59.26c-8.5 8.49-22.27 8.49-30.77 0-8.49-8.49-8.49-22.27 0-30.76l59.27-59.27c11.84-11.84 17.77-27.5 17.77-43.17 0-15.67-5.93-31.33-17.77-43.17-11.86-11.86-27.52-17.79-43.18-17.79-15.3 0-30.55 5.59-42.22 16.76l-60.22 60.28z';
     const MODAL_ID = 'tm-post-media-modal';
     const LOG_PREFIX = '[Threads Target Downloader]';
@@ -99,11 +110,14 @@ export async function createThreadsRuntime({
     const state = {
         buttonByElement: new WeakMap(),
         elementByButton: new WeakMap(),
+        downloadsByButton: new WeakMap(),
         liveButtons: new Set(),
         postCounters: new Map(),
         videoUrlsByPostId: new Map(),
         imageUrlsByPostId: new Map(),
         structuredMediaItemsByPostId: new Map(),
+        // Captions as written, from page data; bounded like the media records.
+        captionsByPostId: new Map(),
         postRefetches: new Map(),
         captureRouteGeneration: '',
         scannedScriptContents: new WeakMap(),
@@ -135,7 +149,7 @@ export async function createThreadsRuntime({
         layoutRefreshTimer: 0,
         lastLayoutRefreshAt: 0,
         backgroundScanIntervalId: 0,
-        uiRefreshIntervalId: 0,
+        refreshDeferredWhileHidden: false,
         pendingLayoutFullRefresh: false,
         scrollPositions: new WeakMap(),
         disposeSettingsUi: null,
@@ -143,11 +157,12 @@ export async function createThreadsRuntime({
         pendingShareContext: null,
         cleanLinkMenuTimer: 0,
         nativeShareCloseTimer: 0,
-        suppressNativeShareContextUntil: 0,
+        // What the open picker shows: the batch of the current page, if any.
         batchDownloadInProgress: false,
         batchResults: [],
-        batchController: null,
-        batchGeneration: 0,
+        activeBatch: null,
+        // Every batch still running, including ones left behind on other pages.
+        batches: new Set(),
         listenerDisposers: [],
         observer: null,
         initObserverTimer: 0,
@@ -158,6 +173,7 @@ export async function createThreadsRuntime({
             observerCallbacks: 0,
             fullRefreshes: 0,
             pausedPeriodicRefreshes: 0,
+            hiddenDeferredRefreshes: 0,
             networkPayloadParses: 0,
             routeTransitions: 0
         }
@@ -495,6 +511,11 @@ export async function createThreadsRuntime({
             outline-offset: 2px !important;
         }
 
+        /* The dialog only holds focus while a busy control is disabled. */
+        #${MODAL_ID} .tm-modal:focus {
+            outline: none !important;
+        }
+
         #${MODAL_ID} svg {
             display: block !important;
             fill: none !important;
@@ -618,6 +639,15 @@ export async function createThreadsRuntime({
             margin: 0 !important;
             accent-color: var(--tm-accent) !important;
             cursor: pointer !important;
+        }
+
+        #${MODAL_ID} .tm-select-row:has(input:disabled) {
+            opacity: 0.45 !important;
+            cursor: default !important;
+        }
+
+        #${MODAL_ID} input[type="checkbox"]:disabled {
+            cursor: default !important;
         }
 
         #${MODAL_ID} .tm-actions {
@@ -1174,9 +1204,7 @@ export async function createThreadsRuntime({
         const posterUrls = [
             video.poster,
             contextElement?.tagName === 'IMG' ? resolveImageUrl(contextElement) : null,
-            // In a page carousel Threads keeps each slot's poster image
-            // mounted directly underneath its blob: player.
-            findOverlappingPosterUrl(video)
+            ...findOverlappingPosterUrls(video)
         ].filter(Boolean);
         const posterMatches = structuredVideos.filter((item) => item.previewUrl &&
             posterUrls.some((poster) => areMediaUrlsEquivalent(poster, item.previewUrl)));
@@ -1185,13 +1213,25 @@ export async function createThreadsRuntime({
         return pickViewerSlotVideoUrl(video, postContext?.postId);
     }
 
-    function findOverlappingPosterUrl(video) {
+    // In a page carousel Threads keeps each slot's poster image mounted
+    // underneath its blob: player, as many wrappers away as its layout needs.
+    // Climb to the nearest wrapper holding an image that covers the player,
+    // but never past the player's own post or viewer: an image beside the
+    // player, or one from another post or the page behind a viewer, never
+    // identifies it.
+    function findOverlappingPosterUrls(video) {
+        const videoRect = video.getBoundingClientRect?.();
+        if (!videoRect) return [];
         let node = video.parentElement;
-        for (let depth = 0; node && depth < 6; depth += 1, node = node.parentElement) {
-            const images = Array.from(node.querySelectorAll?.('img') || []);
-            if (images.length) return findVideoPreviewImage(video, images);
+        for (let depth = 0; node && depth < MAX_POST_CONTEXT_ANCESTORS; depth += 1, node = node.parentElement) {
+            const covering = Array.from(node.querySelectorAll?.('img') || [])
+                .filter((img) => rectsOverlap(img.getBoundingClientRect(), videoRect))
+                .map((img) => resolveImageUrl(img))
+                .filter(Boolean);
+            if (covering.length) return covering;
+            if (node.matches?.(`${POST_BOUNDARY_SELECTOR},dialog,[role="dialog"]`)) break;
         }
-        return null;
+        return [];
     }
 
     // The fullscreen viewer mounts every carousel slide side by side and gives
@@ -1244,7 +1284,60 @@ export async function createThreadsRuntime({
         }
 
         const links = Array.from(node.querySelectorAll?.('a[href*="/post/"]') || []);
-        return links.map((link) => parsePostInfoFromUrl(link.href)).find(Boolean) || null;
+        return links
+            .map((link) => {
+                const info = parsePostInfoFromUrl(link.href);
+                return info && !isMediaCreditLink(link) ? info : null;
+            })
+            .find(Boolean) || null;
+    }
+
+    // Threads overlays a credit on media reused from another post (such as
+    // the source author's name on a shared video). It links to that source
+    // post, so it never identifies the post or block that displays it.
+    // Each check reads layout, and post identity asks it for every post link
+    // many times in one refresh, so an answer is reused within one refresh
+    // pass and for at most a second outside one. It is never kept for good: a
+    // link may overlap media only while the page is still laying out.
+    // Anchor slots whose placement is final: a share slot, or a repost or
+    // reply slot of a post with no share icon. Tools placed while a share
+    // icon could not be read yet are re-checked every pass and move to share
+    // once it can be read.
+    const settledAnchorSlots = new WeakSet();
+    const MEDIA_CREDIT_CACHE_MS = 1000;
+    const mediaCreditCache = new WeakMap();
+    let mediaCreditPass = 0;
+    function isMediaCreditLink(link) {
+        if (!link) return false;
+        const now = Date.now();
+        const cached = mediaCreditCache.get(link);
+        if (cached && cached.pass === mediaCreditPass && now - cached.at < MEDIA_CREDIT_CACHE_MS) {
+            return cached.value;
+        }
+        const value = measureMediaCreditLink(link);
+        mediaCreditCache.set(link, { value, pass: mediaCreditPass, at: now });
+        return value;
+    }
+
+    function measureMediaCreditLink(link) {
+        if (link.querySelector?.('time')) return false;
+        const linkRect = link.getBoundingClientRect?.();
+        if (!linkRect || !(linkRect.width > 0) || !(linkRect.height > 0)) return false;
+        const linkRight = linkRect.left + linkRect.width;
+        const linkBottom = linkRect.top + linkRect.height;
+        let node = link.parentElement;
+        for (let depth = 0; node && depth < 6; depth += 1, node = node.parentElement) {
+            const overlapsMedia = Array.from(node.querySelectorAll?.('video, img') || []).some((media) => {
+                if (link.contains?.(media)) return false;
+                const rect = media.getBoundingClientRect?.();
+                return Boolean(rect) && rect.width >= MIN_MEDIA_SIZE && rect.height >= MIN_MEDIA_SIZE &&
+                    linkRect.left >= rect.left - 1 && linkRight <= rect.left + rect.width + 1 &&
+                    linkRect.top >= rect.top - 1 && linkBottom <= rect.top + rect.height + 1;
+            });
+            if (overlapsMedia) return true;
+            if (node.matches?.(POST_BOUNDARY_SELECTOR)) break;
+        }
+        return false;
     }
 
     function rectCenterDistanceScore(sourceRect, candidateRect) {
@@ -1290,7 +1383,7 @@ export async function createThreadsRuntime({
         const sourceRect = element.getBoundingClientRect();
         const candidates = links
             .map((link) => ({ link, info: parsePostInfoFromUrl(link.href) }))
-            .filter((item) => item.info)
+            .filter((item) => item.info && !isMediaCreditLink(item.link))
             .map((item) => ({
                 ...item,
                 score: item.link.contains(element)
@@ -1435,18 +1528,51 @@ export async function createThreadsRuntime({
         };
     }
 
-    function nextPostSequence(postInfo) {
+    function nextPostSequence(postInfo, floor = 0) {
         const key = `${postInfo.author}_${postInfo.postId}`;
-        const next = (state.postCounters.get(key) || 0) + 1;
+        const next = Math.max(state.postCounters.get(key) || 0, floor) + 1;
         state.postCounters.delete(key);
         state.postCounters.set(key, next);
         trimMapToSize(state.postCounters, MAX_POST_COUNTERS_PER_ROUTE);
         return String(next).padStart(2, '0');
     }
 
+    function formatSlotSequence(position) {
+        const value = Number(position);
+        return Number.isInteger(value) && value > 0 && value < 1000 ? String(value).padStart(2, '0') : '';
+    }
+
+    function getStructuredPostSlots(postInfo) {
+        const identity = postInfo?.postId && postInfo.postId !== 'unknown'
+            ? normalizePostIdentity(postInfo.postId)
+            : null;
+        return identity ? (state.structuredMediaItemsByPostId.get(identity) || []) : [];
+    }
+
+    // A file is numbered by its carousel position when the post's structured
+    // data places the media in exactly one slot. With no structured data, or
+    // the same media in several slots, the position is unknown.
+    function findStructuredSlotPosition(slots, item) {
+        if (!item?.url) return 0;
+        const positions = [];
+        slots.forEach((slot, index) => {
+            if (slot.type === item.type && areMediaUrlsEquivalent(slot.url, item.url)) positions.push(index + 1);
+        });
+        return positions.length === 1 ? positions[0] : 0;
+    }
+
+    // Carousel position first. Otherwise the per-post download counter, which
+    // counts on from the post's last slot so it never repeats a position.
+    function getDownloadSequence(item, postInfo) {
+        const slots = getStructuredPostSlots(postInfo);
+        return formatSlotSequence(item.slotPosition) ||
+            formatSlotSequence(findStructuredSlotPosition(slots, item)) ||
+            nextPostSequence(postInfo, slots.length);
+    }
+
     function buildFilename(item, contentType) {
         const postInfo = item.postInfo || (item.element ? findPostContext(item.element) : (getCurrentDetailPostInfo() || { author: 'unknown', postId: 'unknown', createdAt: null }));
-        const sequence = item.sequence || nextPostSequence(postInfo);
+        const sequence = item.sequence || getDownloadSequence(item, postInfo);
         return buildMediaFilename({
             type: item.type,
             url: item.url,
@@ -1480,6 +1606,11 @@ export async function createThreadsRuntime({
 
     function isValidUserActivationToken(token, now = Date.now()) {
         if (!token || typeof token !== 'object' || !trustedActivationTokens.has(token)) return false;
+        // A batch the person started keeps its authorization until it ends,
+        // across page changes and however long its files take.
+        if (Object.hasOwn(token, 'batch')) {
+            return !stopped && !token.batch.cancelled && state.batches.has(token.batch);
+        }
         if (now - token.createdAt > USER_ACTIVATION_TOKEN_MAX_AGE_MS) return false;
         return token.routeKey === getMediaRouteKey();
     }
@@ -1505,9 +1636,26 @@ export async function createThreadsRuntime({
         return `https://www.threads.com/@${postInfo.author}/post/${postInfo.postId}`;
     }
 
+    // The post a tool's block names with its own time link, read when the
+    // tool is used, so a copied link or caption is the same post the tool
+    // sits in. A block that is not a post block falls back to its nearest
+    // permalink outside nested blocks.
+    function getPostInfoForBlock(root, element) {
+        if (!root) return null;
+        return getOwnPostInfo(root) || findBestPostInfoInNode(root, element || root, true);
+    }
+
     function copyPostBlockText(root, actionBar, activationToken) {
         if (!isCopyPostTextEnabled() || !isValidUserActivationToken(activationToken)) return false;
-        const text = extractPostBlockText(root, actionBar);
+        // A notification's post link holds just its caption; the rest of the
+        // block quotes the post it answers.
+        const unlinked = getUnlinkedTimePost(root);
+        const shownText = unlinked
+            ? String(unlinked.link.innerText || unlinked.link.textContent || '').trim()
+            : extractPostBlockText(root, actionBar);
+        const postInfo = getPostInfoForBlock(root, actionBar);
+        const caption = postInfo?.postId ? state.captionsByPostId.get(normalizePostIdentity(postInfo.postId)) : '';
+        const text = preferAuthoredCaption(shownText, caption) || (unlinked ? String(caption || '').trim() : '');
         if (!text) {
             toast(message('postTextNotFound'));
             return false;
@@ -1518,9 +1666,7 @@ export async function createThreadsRuntime({
 
     function copyPostBlockCleanLink(root, shareButton, activationToken) {
         if (!isCopyOriginalLinkEnabled() || !isValidUserActivationToken(activationToken)) return false;
-        const postInfo = root
-            ? findBestPostInfoInNode(root, shareButton || root, true)
-            : parsePostInfoFromUrl(location.href);
+        const postInfo = root ? getPostInfoForBlock(root, shareButton) : parsePostInfoFromUrl(location.href);
         const cleanUrl = buildCleanThreadsPostUrl(postInfo || parsePostInfoFromUrl(location.href));
         if (!cleanUrl) {
             toast(message('postLinkNotFound'));
@@ -1536,6 +1682,13 @@ export async function createThreadsRuntime({
             .filter(Boolean)
             .join(' ')
             .toLowerCase();
+    }
+
+    // The extension itself withdrew the download: its consent was revoked, or
+    // the worker released the record. Nothing failed for the person, so this
+    // ends quietly instead of warning or showing a failure.
+    function isWithdrawnDownloadError(error) {
+        return /^(?:download_not_owned|permission_revoked)$/.test(String(error?.code || ''));
     }
 
     function isSecurityDownloadError(error) {
@@ -1710,7 +1863,7 @@ export async function createThreadsRuntime({
         const postInfo = safeItem.postInfo || ((safeItem.contextElement || safeItem.element)
             ? findPostContext(safeItem.contextElement || safeItem.element)
             : (getCurrentDetailPostInfo() || { author: 'unknown', postId: 'unknown', postUrl: location.href, createdAt: null }));
-        const sequence = nextPostSequence(postInfo);
+        const sequence = getDownloadSequence(safeItem, postInfo);
         const filename = buildFilename({ ...safeItem, postInfo, sequence });
         const timeoutMs = Math.max(1, Number(options.timeoutMs) || DOWNLOAD_TIMEOUT_MS);
         const watchdogMs = Math.max(timeoutMs, Number(options.watchdogMs) || DOWNLOAD_WATCHDOG_MS);
@@ -1839,6 +1992,10 @@ export async function createThreadsRuntime({
                 },
                 onerror: (error) => {
                     if (fallbackStarted || settled) return;
+                    if (isWithdrawnDownloadError(error)) {
+                        finish(false);
+                        return;
+                    }
                     if (isSecurityDownloadError(error)) {
                         failWithoutFallback(error);
                         return;
@@ -2078,6 +2235,11 @@ export async function createThreadsRuntime({
         const resolveMediaItem = options.resolveMediaItem || mediaItemFromElementWithRetry;
         const startDownload = options.downloadItemFn || downloadItem;
         const setTimer = options.setTimeoutFn || ((callback, delayMs) => window.setTimeout(callback, delayMs));
+        const downloads = getButtonDownloads(button);
+        if (element && downloads.some((download) => download.element === element)) {
+            toast(message('downloadAlreadyRunning'));
+            return false;
+        }
         button.dataset.tmBusy = '1';
 
         const item = element ? await resolveMediaItem(element) : null;
@@ -2094,11 +2256,34 @@ export async function createThreadsRuntime({
             return false;
         }
 
-        return Promise.resolve(startDownload(item, activationToken)).finally(() => {
-            setTimer(() => {
-                button.dataset.tmBusy = '0';
-            }, 700);
-        });
+        // The button only waits until the download has been requested: the
+        // file itself saves in the background, so another media can start
+        // right away. The same media (by element or by file) is refused until
+        // its own download settles, so a double click never saves it twice.
+        if (downloads.some((download) => areMediaUrlsEquivalent(download.url, item.url))) {
+            toast(message('downloadAlreadyRunning'));
+            button.dataset.tmBusy = '0';
+            return false;
+        }
+        const download = { element, url: item.url };
+        downloads.push(download);
+        setTimer(() => {
+            button.dataset.tmBusy = '0';
+        }, 700);
+        try {
+            return await startDownload(item, activationToken);
+        } finally {
+            downloads.splice(downloads.indexOf(download), 1);
+        }
+    }
+
+    function getButtonDownloads(button) {
+        let downloads = state.downloadsByButton.get(button);
+        if (!downloads) {
+            downloads = [];
+            state.downloadsByButton.set(button, downloads);
+        }
+        return downloads;
     }
 
     function handleButtonClick(event) {
@@ -2722,7 +2907,7 @@ export async function createThreadsRuntime({
         if (node === document.body || node === document.documentElement) return Number.NEGATIVE_INFINITY;
         // A thread container can include the parent and the addressed reply.
         // It must never compete with an individual post for detail ownership.
-        if (countShareIconsInNode(node) > 1) return Number.NEGATIVE_INFINITY;
+        if (countTopLevelPostBlocks(node) > 1) return Number.NEGATIVE_INFINITY;
 
         const mediaCount = node.querySelectorAll?.('img, video')?.length || 0;
         if (mediaCount === 0) return Number.NEGATIVE_INFINITY;
@@ -2731,9 +2916,6 @@ export async function createThreadsRuntime({
         if (node.hasAttribute?.('data-pressable-container')) score += 20000;
         if (node.querySelector?.('time[datetime]')) score += 3000;
         if (findDetailActionBar(node)) score += 2500;
-        const actionBarCache = new WeakMap();
-        if (Array.from(node.querySelectorAll?.(SHARE_SVG_CANDIDATE_SELECTOR) || [])
-            .some((svg) => isShareSvg(svg, actionBarCache))) score += 1200;
         if (link && node.contains(link)) score += 1000;
         score += Math.min(mediaCount, 12) * 120;
         score += Math.min(rect.height, 1200);
@@ -2768,8 +2950,24 @@ export async function createThreadsRuntime({
             .sort((a, b) => b.score - a.score)[0]?.node || null;
     }
 
+    // Post blocks in a node that are not nested in another block of it. A
+    // quoted post sits inside its quoting post, so it is not counted.
+    function countTopLevelPostBlocks(node) {
+        // A time inside node can belong to a block around node; only blocks
+        // that are node or inside it count.
+        const blocks = collectPostContainers(node).filter((block) => block === node || node.contains?.(block));
+        if (node?.matches?.(POST_BOUNDARY_SELECTOR) && hasPostTime(node)) blocks.push(node);
+        return new Set(blocks.filter((block) => {
+            const outer = block.parentElement ? getPostContainer(block.parentElement) : null;
+            return !outer || !(outer === node || node.contains?.(outer));
+        })).size;
+    }
+
     function findDetailPostRoot() {
         if (!isDetailPostPage()) return null;
+
+        const ownBlock = findOwnPostBlock(getCurrentDetailPostInfo()?.postId);
+        if (ownBlock?.container) return ownBlock.container;
 
         const permalinkRoot = findDetailPostRootByPermalink();
         if (permalinkRoot) return permalinkRoot;
@@ -2797,18 +2995,21 @@ export async function createThreadsRuntime({
     function findDetailActionBar(root) {
         if (!root) return null;
 
+        // Check each row's own size before measuring its controls: only rows of
+        // action-bar size can qualify, and three sized controls are enough.
+        const hasThreeSizedControls = (node) => {
+            let count = 0;
+            for (const control of Array.from(node.querySelectorAll('button,a,[role="button"]') || [])) {
+                const controlRect = control.getBoundingClientRect();
+                if (controlRect.width >= 20 && controlRect.height >= 20) count += 1;
+                if (count >= 3) return true;
+            }
+            return false;
+        };
         const candidates = Array.from(root.querySelectorAll('div'))
-            .map((node) => {
-                const rect = node.getBoundingClientRect();
-                const controls = Array.from(node.querySelectorAll('button,a,[role="button"]'))
-                    .filter((control) => {
-                        const controlRect = control.getBoundingClientRect();
-                        return controlRect.width >= 20 && controlRect.height >= 20;
-                    });
-
-                return { node, rect, controls };
-            })
-            .filter((item) => item.rect.width > 180 && item.rect.height >= 28 && item.rect.height <= 80 && item.controls.length >= 3)
+            .map((node) => ({ node, rect: node.getBoundingClientRect() }))
+            .filter((item) => item.rect.width > 180 && item.rect.height >= 28 && item.rect.height <= 80)
+            .filter((item) => hasThreeSizedControls(item.node))
             .sort((a, b) => b.rect.top - a.rect.top);
 
         return candidates[0]?.node || null;
@@ -2820,53 +3021,132 @@ export async function createThreadsRuntime({
         ));
     }
 
-    function getShareCompatibilityLabel(svg) {
-        const labelledControl = svg?.closest?.(
+    // Labels Threads gives its own share, repost and reply controls. Each is
+    // matched whole, so a longer label that only mentions sharing never counts.
+    const ACTION_LABEL_PATTERNS = Object.freeze([
+        ['share', /^(?:分享|share|シェア(?:する)?|공유(?:하기)?)$/i],
+        ['repost', /^(?:轉發|转发|repost|再投稿|리포스트)$/i],
+        // Once the viewer has replied, the same control reads 已回覆, 已回复,
+        // Replied, 返信済み or 답글을 달았습니다.
+        ['reply', /^(?:已?回覆|已?回复|reply|replied|返信(?:済み)?|답글(?:\s*달기)?|답글을\s*달았습니다)$/i]
+    ]);
+
+    function getActionIconLabel(svg, container) {
+        const ownLabel = svg?.getAttribute?.('aria-label') || svg?.querySelector?.('title')?.textContent;
+        if (ownLabel) return String(ownLabel).trim();
+        const control = svg?.closest?.(
             '[role="button"][aria-label],button[aria-label],a[aria-label],[tabindex="0"][aria-label]'
         );
-        return svg?.getAttribute?.('aria-label') ||
-            svg?.querySelector?.('title')?.textContent ||
-            labelledControl?.getAttribute?.('aria-label') ||
-            '';
+        if (!control || (container && !container.contains?.(control))) return '';
+        return String(control.getAttribute?.('aria-label') || '').trim();
+    }
+
+    // Names a native action icon: 'share', 'repost', 'reply' or ''. The label
+    // decides first; a missing or unknown label falls back to the exact glyph.
+    function classifyActionIcon(svg, container) {
+        if (!svg || isInjectedPostToolNode(svg)) return '';
+        const label = getActionIconLabel(svg, container);
+        const labelled = label && ACTION_LABEL_PATTERNS.find(([, pattern]) => pattern.test(label));
+        if (labelled) return labelled[0];
+        if (isStableThreadsShareGlyph(svg)) return 'share';
+        if (isStableThreadsRepostGlyph(svg)) return 'repost';
+        if (isStableThreadsReplyGlyph(svg)) return 'reply';
+        return '';
+    }
+
+    // A boundary is a post block when it holds a time of its own: one not
+    // inside a nested post block (such as a quoted post). A boundary whose
+    // only times belong to nested blocks just wraps part of a post.
+    function hasPostTime(boundary, depth = 0) {
+        if (!boundary || depth > 8) return false;
+        return Array.from(boundary.querySelectorAll?.('time') || []).some((time) => {
+            let inner = time.closest?.(POST_BOUNDARY_SELECTOR) || null;
+            for (let hops = 0; inner && inner !== boundary && hops < MAX_POST_CONTEXT_ANCESTORS; hops += 1) {
+                if (hasPostTime(inner, depth + 1)) return false;
+                inner = inner.parentElement?.closest?.(POST_BOUNDARY_SELECTOR) || null;
+            }
+            return inner === boundary;
+        });
+    }
+
+    // The post block a node belongs to: the nearest boundary that is a post
+    // block. A quoted post is a block of its own, so its content stays out of
+    // the outer post.
+    function getPostContainer(node) {
+        let boundary = node?.closest?.(POST_BOUNDARY_SELECTOR) || null;
+        for (let depth = 0; boundary && depth < MAX_POST_CONTEXT_ANCESTORS; depth += 1) {
+            if (hasPostTime(boundary)) return boundary;
+            boundary = boundary.parentElement?.closest?.(POST_BOUNDARY_SELECTOR) || null;
+        }
+        return null;
+    }
+
+    // A post names itself with the time link in its own header. Time links of
+    // a nested block (a quoted post) belong to that block. A block whose own
+    // time links name different posts cannot be told apart and gets nothing.
+    function getOwnPostInfo(container) {
+        return getTimeLinkedPostInfo(container) || getUnlinkedTimePost(container)?.info || null;
+    }
+
+    function getTimeLinkedPostInfo(container) {
+        if (!container) return null;
+        let found = null;
+        for (const time of Array.from(container.querySelectorAll?.('time') || [])) {
+            if (getPostContainer(time) !== container) continue;
+            const link = time.closest?.('a[href*="/post/"]');
+            if (!link || !container.contains?.(link)) continue;
+            const info = parsePostInfoFromUrl(link.href || link.getAttribute?.('href'));
+            if (!info?.postId) continue;
+            if (!found) {
+                found = info;
+            } else if (normalizePostIdentity(found.postId) !== normalizePostIdentity(info.postId)) {
+                return null;
+            }
+        }
+        return found;
+    }
+
+    function getThreadsProfileAuthor(link) {
+        try {
+            const url = new URL(link?.href || link?.getAttribute?.('href') || '', location.href);
+            if (!/^(?:www\.)?threads\.(?:com|net)$/i.test(url.hostname)) return null;
+            return url.pathname.match(/^\/@([A-Za-z0-9._]{1,30})\/?$/)?.[1]?.toLowerCase() || null;
+        } catch {
+            return null;
+        }
+    }
+
+    // Activity notifications show a post's time as plain text, outside any
+    // link, and wrap the post's caption in a link to it. Such a block names
+    // its post only when its header author has exactly one post link in it.
+    // A block whose own time sits in any link is an ordinary post and never
+    // takes this path.
+    function getUnlinkedTimePost(container) {
+        if (!container) return null;
+        const ownTimes = Array.from(container.querySelectorAll?.('time') || [])
+            .filter((time) => getPostContainer(time) === container);
+        if (!ownTimes.length || ownTimes.some((time) => time.closest?.('a'))) return null;
+        const ownLinks = Array.from(container.querySelectorAll?.('a[href]') || [])
+            .filter((link) => getPostContainer(link) === container);
+        const author = ownLinks.map(getThreadsProfileAuthor).find(Boolean);
+        if (!author) return null;
+        let found = null;
+        for (const link of ownLinks) {
+            const info = parsePostInfoFromUrl(link.href || link.getAttribute?.('href'));
+            if (!info?.postId || info.author.toLowerCase() !== author) continue;
+            if (!found) {
+                found = { info, link };
+            } else if (normalizePostIdentity(found.info.postId) !== normalizePostIdentity(info.postId)) {
+                return null;
+            }
+        }
+        return found;
     }
 
     function isClickableActionSlot(slot) {
         if (slot?.matches?.('[role="button"],button,a,[tabindex="0"]')) return true;
         if (slot?.querySelector?.('[role="button"],button,a,[tabindex="0"]')) return true;
         return window?.getComputedStyle?.(slot)?.cursor === 'pointer';
-    }
-
-    function getLocalPostTimeNodes(root) {
-        return [
-            ...(root?.matches?.('time[datetime]') ? [root] : []),
-            ...Array.from(root?.querySelectorAll?.('time[datetime]') || [])
-        ].filter((timeNode) => {
-            const boundary = timeNode.closest?.(POST_BOUNDARY_SELECTOR);
-            return !boundary || boundary === root;
-        });
-    }
-
-    function findPostIdentityRootForActionBar(actionBar) {
-        let node = actionBar?.parentElement;
-
-        for (let depth = 0; node && depth < 16; depth += 1, node = node.parentElement) {
-            if (node === document?.body || node === document?.documentElement) return null;
-
-            if (node.matches?.(POST_BOUNDARY_SELECTOR)) {
-                const postInfo = findBestPostInfoInNode(node, actionBar, true);
-                const localTimeCount = getLocalPostTimeNodes(node).length;
-                if (postInfo || localTimeCount === 1) return node;
-                if (node.matches?.('article,[role="article"]') || localTimeCount > 1) return null;
-                continue;
-            }
-
-            const postIds = getPostIdsInNode(node);
-            const timeCount = getLocalPostTimeNodes(node).length;
-            if (postIds.size === 1 || timeCount === 1) return node;
-            if (postIds.size > 1 || timeCount > 1) return null;
-        }
-
-        return null;
     }
 
     function getSvgPathData(svg) {
@@ -2889,152 +3169,151 @@ export async function createThreadsRuntime({
         );
     }
 
-    function collectCompactActionIconEntries(actionBar) {
-        const actionRect = actionBar?.getBoundingClientRect?.();
-        if (
-            !actionRect ||
-            actionRect.height < 28 ||
-            actionRect.height > 80
-        ) return [];
-
-        const entriesBySlot = new Map();
-        Array.from(actionBar.querySelectorAll?.('svg') || []).forEach((candidate) => {
-            if (isInjectedPostToolNode(candidate)) return;
-            const slot = findShareIconSlot(candidate, actionBar);
-            const rect = slot?.getBoundingClientRect?.();
-            if (
-                !slot ||
-                slot.parentElement !== actionBar ||
-                isInjectedPostToolNode(slot) ||
-                !isClickableActionSlot(slot) ||
-                !isCompactIconRect(rect)
-            ) return;
-
-            const entry = entriesBySlot.get(slot);
-            if (entry) {
-                entry.svgs.push(candidate);
-            } else {
-                entriesBySlot.set(slot, { slot, rect, svgs: [candidate] });
-            }
-        });
-
-        const entries = Array.from(entriesBySlot.values());
-        if (entries.length < 4 || entries.length > 8) return [];
-
-        const centerYs = entries.map(({ rect }) => rect.top + (rect.height / 2));
-        if (Math.max(...centerYs) - Math.min(...centerYs) > 12) return [];
-
-        const horizontalSteps = entries.slice(1).map((entry, index) =>
-            entry.rect.left - entries[index].rect.left
+    function glyphTokensMatchAt(tokens, expected, start = 0) {
+        return expected.every((value, index) =>
+            typeof value === 'string'
+                ? tokens[start + index] === value
+                : Math.abs(Number(tokens[start + index]) - value) <= 0.001
         );
-        const isForwardRow = horizontalSteps.every((step) => step >= 12);
-        const isReverseRow = horizontalSteps.every((step) => step <= -12);
-        return isForwardRow || isReverseRow ? entries : [];
     }
 
-    function collectNativeActionIconEntries(actionBar) {
-        const actionRect = actionBar?.getBoundingClientRect?.();
-        if (!actionRect) return [];
-        const postRoot = findPostIdentityRootForActionBar(actionBar);
-        if (!postRoot) return [];
-        const primaryActionBar = findDetailActionBar(postRoot);
-        if (primaryActionBar && primaryActionBar !== actionBar) {
-            const primaryRect = primaryActionBar.getBoundingClientRect?.();
-            const sameRowWrapper = Boolean(
-                primaryRect &&
-                (
-                    primaryActionBar.contains?.(actionBar) ||
-                    actionBar.contains?.(primaryActionBar)
-                ) &&
-                Math.abs(
-                    (primaryRect.top + (primaryRect.height / 2)) -
-                    (actionRect.top + (actionRect.height / 2))
-                ) <= 12
-            );
-            if (!sameRowWrapper) return [];
+    function matchesThreadsGlyph(svg, prefixTokens, runTokens) {
+        const viewBox = String(svg?.getAttribute?.('viewBox') || '').trim().replace(/\s+/g, ' ');
+        if (viewBox !== '0 0 24 24') return false;
+        const pathData = getSvgPathData(svg);
+        if (pathData.length !== 1) return false;
+        const tokens = pathData[0].slice(0, 240).match(/[a-zA-Z]|[-+]?(?:\d*\.\d+|\d+\.?\d*)(?:[eE][-+]?\d+)?/g) || [];
+        if (!glyphTokensMatchAt(tokens, prefixTokens)) return false;
+        for (let start = prefixTokens.length; start + runTokens.length <= tokens.length; start += 1) {
+            if (glyphTokensMatchAt(tokens, runTokens, start)) return true;
         }
-
-        return collectCompactActionIconEntries(actionBar);
-    }
-
-    function actionBarBelongsToDetailPost(actionBar, postId) {
-        let node = actionBar?.parentElement;
-
-        for (let depth = 0; node && depth < 16; depth += 1, node = node.parentElement) {
-            if (node === document?.body || node === document?.documentElement) return false;
-            const postIds = getPostIdsInNode(node);
-            if (postIds.size > 1) return false;
-            if (postIds.size === 1) return postIds.has(postId);
-        }
-
         return false;
     }
 
-    function isDetailRouteBoundShareSvg(svg) {
-        if (typeof location === 'undefined') return false;
-        const detailPostInfo = getCurrentDetailPostInfo();
-        if (!detailPostInfo?.postId || !isStableThreadsShareGlyph(svg)) return false;
-
-        const slot = findShareIconSlot(svg, document?.body || null);
-        const actionBar = slot?.parentElement;
-        const entry = collectCompactActionIconEntries(actionBar)
-            .find((candidate) => candidate.slot === slot && candidate.svgs.includes(svg));
-        if (!entry) return false;
-
-        return actionBarBelongsToDetailPost(actionBar, detailPostInfo.postId);
+    function isStableThreadsReplyGlyph(svg) {
+        return matchesThreadsGlyph(svg, THREADS_REPLY_GLYPH_PREFIX_TOKENS, THREADS_REPLY_GLYPH_RUN_TOKENS) ||
+            matchesThreadsGlyph(svg, THREADS_REPLIED_GLYPH_PREFIX_TOKENS, THREADS_REPLIED_GLYPH_RUN_TOKENS);
     }
 
-    function isStructurallyLocatedShareSvg(svg, actionBarCache) {
-        if (!svg || isInjectedPostToolNode(svg)) return false;
-        const boundary = document?.body || null;
-        const slot = findShareIconSlot(svg, boundary);
-        const actionBar = slot?.parentElement;
-        let entries = actionBar && actionBarCache?.get(actionBar);
-        if (!entries) {
-            entries = collectNativeActionIconEntries(actionBar);
-            if (actionBar) actionBarCache?.set(actionBar, entries);
-        }
-        const structuralEntry = entries.find((entry) =>
-            entry.slot === slot && entry.svgs.includes(svg)
-        );
-        return Boolean(structuralEntry && isStableThreadsShareGlyph(svg));
+    function isStableThreadsRepostGlyph(svg) {
+        return matchesThreadsGlyph(svg, THREADS_REPOST_GLYPH_PREFIX_TOKENS, THREADS_REPOST_GLYPH_RUN_TOKENS);
     }
 
-    function isShareSvg(svg, actionBarCache) {
-        if (!svg || isInjectedPostToolNode(svg)) return false;
-        const label = getShareCompatibilityLabel(svg);
-        const matchesCompatibilityLabel = /分享|share/i.test(label);
-        if (isStructurallyLocatedShareSvg(svg, actionBarCache)) return true;
-        if (isDetailRouteBoundShareSvg(svg)) return true;
-        return matchesCompatibilityLabel;
-    }
+    // Finds the native action row of one post block. Only icons whose own
+    // block is this one count, so a quoted post's row and the reply composer
+    // below a post never qualify. The tools follow share, else repost, else
+    // reply. Returns null when the block has no single own post or no row.
+    function resolvePostActionRow(container) {
+        const linkedPostInfo = getTimeLinkedPostInfo(container);
+        const postInfo = linkedPostInfo || getUnlinkedTimePost(container)?.info || null;
+        if (!postInfo) return null;
 
-    function findShareSvgInControl(control) {
-        if (!control) return null;
-        if (control.tagName?.toLowerCase?.() === 'svg' && isShareSvg(control)) {
-            return control;
+        const rows = new Map();
+        // A share icon in the row that cannot be read as a slot yet (not laid
+        // out) may become the anchor later, so tools placed without it stay
+        // unsettled. Share controls elsewhere in the post do not count.
+        const unreadShareSvgs = [];
+        for (const svg of Array.from(container.querySelectorAll?.('svg') || [])) {
+            if (getPostContainer(svg) !== container) continue;
+            const kind = classifyActionIcon(svg, container);
+            if (!kind) continue;
+            const slot = findShareIconSlot(svg, container);
+            const row = slot?.parentElement;
+            if (!row || row === container || !container.contains?.(row) || isInjectedPostToolNode(slot)) continue;
+            if (!isCompactIconRect(slot.getBoundingClientRect?.()) || !isClickableActionSlot(slot)) {
+                if (kind === 'share') unreadShareSvgs.push(svg);
+                continue;
+            }
+            const entry = rows.get(row) || { row, share: null, repost: null, reply: null };
+            entry[kind] = entry[kind] || slot;
+            rows.set(row, entry);
         }
 
-        const actionBarCache = new WeakMap();
-        return Array.from(control.querySelectorAll?.(SHARE_SVG_CANDIDATE_SELECTOR) || [])
-            .find((svg) => isShareSvg(svg, actionBarCache)) || null;
+        // The row with the most named controls wins. Every post's own row has
+        // reply, so between rows naming as many, the one with reply wins over
+        // a stray control elsewhere in the post (such as a share button on an
+        // embedded card). Counting first keeps a reply control that is too
+        // wide to read as one slot from outranking the real row.
+        const kindCount = (entry) => Number(Boolean(entry.share)) + Number(Boolean(entry.repost)) + Number(Boolean(entry.reply));
+        const rank = (entry) => [kindCount(entry), Number(Boolean(entry.reply)), Number(Boolean(entry.share))];
+        const compare = (a, b) => {
+            const left = rank(a);
+            const right = rank(b);
+            return (right[0] - left[0]) || (right[1] - left[1]) || (right[2] - left[2]);
+        };
+        // A notification's own row has reply or share. The mark on the actor's
+        // picture (a repost badge) is a lone repost icon and never counts.
+        const ranked = Array.from(rows.values())
+            .filter((entry) => linkedPostInfo || entry.reply || entry.share)
+            .sort(compare);
+        const best = ranked[0];
+        if (!best) return null;
+        // Two rows that look the same cannot be told apart: place nothing.
+        if (ranked[1] && compare(best, ranked[1]) === 0) return null;
+        return {
+            container,
+            postInfo,
+            row: best.row,
+            share: best.share,
+            anchor: best.share || best.repost || best.reply,
+            // Final unless a share icon could not be read yet.
+            settled: Boolean(best.share) || !unreadShareSvgs.some((svg) => best.row.contains?.(svg))
+        };
     }
 
-    function findShareSvgFromEvent(event) {
-        const path = typeof event.composedPath === 'function' ? event.composedPath() : [];
-        const pathSvg = path.find((node) => node?.tagName?.toLowerCase?.() === 'svg' && isShareSvg(node));
-        if (pathSvg) return pathSvg;
+    // Every post block on the page, found from post times.
+    function collectPostContainers(scope = document) {
+        const containers = new Set();
+        Array.from(scope?.querySelectorAll?.('time') || []).forEach((time) => {
+            const container = getPostContainer(time);
+            if (container) containers.add(container);
+        });
+        return Array.from(containers);
+    }
 
-        const pathControl = path.find((node) =>
-            node?.matches?.('[role="button"], button, a, [tabindex="0"]')
-        );
-        const pathControlSvg = findShareSvgInControl(pathControl);
-        if (pathControlSvg) return pathControlSvg;
+    // The block of one post with its confirmed action row, preferring a
+    // block whose row resolves when the post shows more than once.
+    function findOwnPostBlock(postId) {
+        const wanted = normalizePostIdentity(postId);
+        if (!wanted) return null;
+        let fallback = null;
+        for (const container of collectPostContainers()) {
+            if (normalizePostIdentity(getOwnPostInfo(container)?.postId) !== wanted) continue;
+            const resolved = resolvePostActionRow(container);
+            if (resolved) return resolved;
+            fallback = fallback || { container, postInfo: getOwnPostInfo(container), row: null, share: null, anchor: null };
+        }
+        return fallback;
+    }
 
-        const targetControl = event.target?.closest?.(
-            'svg[aria-label], [role="button"], button, a, [tabindex="0"]'
-        );
-        return findShareSvgInControl(targetControl);
+    // The confirmed share slot a pointer event landed on, with its post.
+    function findShareActionFromEvent(event) {
+        const path = typeof event?.composedPath === 'function' ? event.composedPath() : [];
+        const origin = path.find((node) => node?.nodeType === 1 || typeof node?.closest === 'function') ||
+            event?.target;
+        if (!origin || isInjectedPostToolNode(origin)) return null;
+        // Read the row only when the pressed control holds a share icon, so
+        // ordinary clicks in a post cost no layout work.
+        const control = origin.closest?.('[role="button"],button,a,[tabindex="0"]');
+        const ownSvg = origin.tagName?.toLowerCase?.() === 'svg' ? origin : origin.closest?.('svg');
+        const svgs = [...(ownSvg ? [ownSvg] : []), ...Array.from(control?.querySelectorAll?.('svg') || [])];
+        if (!svgs.some((svg) => classifyActionIcon(svg) === 'share')) return null;
+        const resolved = resolvePostActionRow(getPostContainer(origin));
+        if (!resolved?.share) return null;
+        return isSameOrDescendant(origin, resolved.share) ? resolved : null;
+    }
+
+    function isSameOrDescendant(node, ancestor) {
+        for (let current = node, depth = 0; current && depth < 16; current = current.parentElement, depth += 1) {
+            if (current === ancestor) return true;
+        }
+        return false;
+    }
+
+    function isShareSvg(svg) {
+        if (classifyActionIcon(svg) !== 'share') return false;
+        const resolved = resolvePostActionRow(getPostContainer(svg));
+        return Boolean(resolved?.share && isSameOrDescendant(svg, resolved.share));
     }
 
     function removeInjectedCleanLinkMenuItems() {
@@ -3102,21 +3381,15 @@ export async function createThreadsRuntime({
 
     function rememberNativeShareContext(event) {
         if (!isCopyOriginalLinkEnabled()) return;
-        if (Date.now() < state.suppressNativeShareContextUntil) return;
         if (!isTrustedUserActivation(event)) return;
 
-        const shareSvg = findShareSvgFromEvent(event);
-        if (!shareSvg) return;
+        // Only a share slot confirmed in its own post's action row counts, so
+        // the clean link always names the post whose share was pressed.
+        const shareAction = findShareActionFromEvent(event);
+        if (!shareAction) return;
 
-        const shareButton = findShareIconSlot(shareSvg, document.body) ||
-            findClickableAncestor(shareSvg, document.body);
-        if (!shareButton) return;
-
-        const root = findPostBlockRootFromShareButton(shareButton) || findPostRoot(shareButton);
-        const postInfo = root
-            ? findBestPostInfoInNode(root, shareButton, true)
-            : parsePostInfoFromUrl(location.href);
-        const cleanUrl = buildCleanThreadsPostUrl(postInfo || parsePostInfoFromUrl(location.href));
+        const shareButton = shareAction.share;
+        const cleanUrl = buildCleanThreadsPostUrl(shareAction.postInfo);
         if (!cleanUrl) return;
 
         const routeKey = getMediaRouteKey();
@@ -3157,8 +3430,12 @@ export async function createThreadsRuntime({
         };
         state.pendingShareContext = context;
         context.routeTimer = window.setInterval(() => {
-            if (state.pendingShareContext === context && context.routeKey !== getMediaRouteKey()) {
+            if (state.pendingShareContext !== context) return;
+            if (context.routeKey !== getMediaRouteKey()) {
                 clearNativeShareContext('route_change');
+            } else if (context.menuContainer) {
+                // A sheet can close by hiding without any page mutation.
+                pruneNativeShareContext();
             }
         }, 200);
         scheduleCleanLinkMenuInjection(0);
@@ -3292,16 +3569,12 @@ export async function createThreadsRuntime({
         state.nativeShareCloseTimer = window.setTimeout(() => {
             state.nativeShareCloseTimer = 0;
             if (stopped || state.pendingShareContext !== context) return;
+            // A sheet still showing is left alone: the page is never clicked
+            // on the person's behalf, and the clean item leaves with the sheet
+            // when it closes.
             const menuStillVisible = isVisibleMenuItem(cleanItem) ||
                 isVisibleMenuItem(findNativeCopyLinkMenuItem(context?.menuContainer));
-            const shareButton = context?.shareButton;
-            if (menuStillVisible && shareButton?.isConnected) {
-                state.suppressNativeShareContextUntil = Date.now() + 500;
-                shareButton.click();
-            }
-            if (state.pendingShareContext === context) {
-                clearNativeShareContext('menu_closed');
-            }
+            if (!menuStillVisible) clearNativeShareContext('menu_closed');
         }, 120);
     }
 
@@ -3398,6 +3671,13 @@ export async function createThreadsRuntime({
     function handleNativeShareContextLifecycle(event) {
         const context = state.pendingShareContext;
         if (!context) return;
+        // Once the clean item sits in the share sheet it leaves with the
+        // sheet: the page observer and the context timer see the sheet close.
+        // Clearing it on a press outside removed it before the sheet closed,
+        // and for good when the press turned into a drag that keeps the sheet
+        // open. Before the sheet appears, a press elsewhere still ends the
+        // wait, so a later, unrelated menu never receives the item.
+        if (context.menuContainer) return;
         if (event?.type === 'keydown' && event.key === 'Escape') {
             clearNativeShareContext('escape');
             return;
@@ -3461,76 +3741,6 @@ export async function createThreadsRuntime({
         return best;
     }
 
-    function detailShareCandidateScore(root, item, rootPriority) {
-        const rootRect = root?.getBoundingClientRect?.();
-        const rect = item.slot.getBoundingClientRect();
-        let score = 0;
-
-        if (rootPriority) {
-            score -= 20000;
-        }
-
-        if (rootRect && rect.top >= rootRect.top && rect.bottom <= rootRect.bottom + 120) {
-            score -= 10000;
-        }
-
-        score += rect.top;
-        score += Math.abs(rect.left - 360) * 0.15;
-        score += Math.max(0, rect.top - window.innerHeight) * 10;
-        score += Math.max(0, -rect.top) * 10;
-
-        return score;
-    }
-
-    function findDetailShareButton(root) {
-        const detailPostInfo = getCurrentDetailPostInfo();
-        const searchRoots = [
-            { node: root, rootPriority: true },
-            { node: document.body, rootPriority: false }
-        ].filter((item) => item.node);
-        const seen = new Set();
-        const seenSlots = new Set();
-        const actionBarCache = new WeakMap();
-        const candidates = [];
-
-        searchRoots.forEach(({ node: searchRoot, rootPriority }) => {
-            Array.from(searchRoot.querySelectorAll(SHARE_SVG_CANDIDATE_SELECTOR))
-                .filter((svg) => {
-                    if (seen.has(svg)) return false;
-                    seen.add(svg);
-                    return true;
-                })
-                .filter((svg) => isShareSvg(svg, actionBarCache))
-                .forEach((svg) => {
-                    const slot = findShareIconSlot(svg, searchRoot);
-                    const rect = slot?.getBoundingClientRect?.();
-                    if (!slot || !rect || rect.width < 18 || rect.height < 18) return;
-                    if (seenSlots.has(slot)) return;
-                    seenSlots.add(slot);
-
-                    const blockRoot = findPostBlockRootFromShareButton(slot);
-                    const blockInfo = blockRoot
-                        ? findBestPostInfoInNode(blockRoot, slot, true)
-                        : null;
-                    const matchesDetailPost = Boolean(
-                        detailPostInfo?.postId &&
-                        blockInfo?.postId === detailPostInfo.postId
-                    );
-                    // Replies may start below the viewport. Keep their own action
-                    // row instead of substituting the visible parent's controls.
-                    if (blockInfo?.postId && !matchesDetailPost) return;
-                    let score = detailShareCandidateScore(root, { slot }, rootPriority);
-                    score += matchesDetailPost ? -50000 : 50000;
-                    candidates.push({ svg, slot, rect, score });
-                });
-        });
-
-        const shareSvg = candidates
-            .sort((a, b) => a.score - b.score)[0];
-
-        return shareSvg?.slot || null;
-    }
-
     function getPostIdsInNode(node) {
         const ids = new Set();
         const links = [
@@ -3540,7 +3750,7 @@ export async function createThreadsRuntime({
 
         links.forEach((link) => {
             const info = parsePostInfoFromUrl(link.href || link.getAttribute?.('href'));
-            if (info?.postId) ids.add(info.postId);
+            if (info?.postId && !isMediaCreditLink(link)) ids.add(info.postId);
         });
 
         return ids;
@@ -3553,7 +3763,6 @@ export async function createThreadsRuntime({
     function hasPostBoundaryCues(node) {
         return Boolean(
             node?.matches?.('article,[role="article"]') ||
-            countShareIconsInNode(node) > 0 ||
             node?.querySelector?.('time[datetime], a[href^="/@"], a[href*="threads.com/@"]')
         );
     }
@@ -3578,62 +3787,6 @@ export async function createThreadsRuntime({
         }
 
         return node === root;
-    }
-
-    function countShareIconsInNode(node) {
-        const actionBarCache = new WeakMap();
-        const slots = new Set();
-        Array.from(node.querySelectorAll?.(SHARE_SVG_CANDIDATE_SELECTOR) || [])
-            .filter((svg) => isShareSvg(svg, actionBarCache))
-            .forEach((svg) => slots.add(findShareIconSlot(svg, node) || svg));
-        return slots.size;
-    }
-
-    function findPostBlockRootFromShareButton(shareButton) {
-        const article = shareButton.closest?.('article,[role="article"]');
-        if (article && countShareIconsInNode(article) === 1) return article;
-
-        let pressableRoot = shareButton.parentElement;
-        for (let depth = 0; pressableRoot && depth < 16; depth += 1, pressableRoot = pressableRoot.parentElement) {
-            if (!pressableRoot.hasAttribute?.('data-pressable-container')) continue;
-
-            const rect = pressableRoot.getBoundingClientRect();
-            const hasPostIdentity = getPostIdsInNode(pressableRoot).size > 0 ||
-                Boolean(pressableRoot.querySelector('time[datetime]'));
-            if (
-                rect.width >= 220 &&
-                rect.height >= 48 &&
-                rect.width <= Math.min(window.innerWidth, 1100) &&
-                countShareIconsInNode(pressableRoot) >= 1 &&
-                hasPostIdentity
-            ) {
-                return pressableRoot;
-            }
-        }
-
-        let node = shareButton.parentElement;
-        let best = null;
-
-        for (let depth = 0; node && depth < 16; depth += 1, node = node.parentElement) {
-            if (node === document.body || node === document.documentElement) break;
-
-            const rect = node.getBoundingClientRect();
-            if (rect.width < 220 || rect.height < 48 || rect.width > Math.min(window.innerWidth, 1100)) {
-                continue;
-            }
-
-            const shareCount = countShareIconsInNode(node);
-            if (shareCount > 1) break;
-            if (shareCount !== 1) continue;
-
-            const postIds = getPostIdsInNode(node);
-            const hasPostIdentity = postIds.size === 1 || Boolean(node.querySelector('time[datetime]'));
-            if (!hasPostIdentity) continue;
-
-            best = node;
-        }
-
-        return best;
     }
 
     function isCopyOriginalLinkEnabled() {
@@ -3734,7 +3887,29 @@ export async function createThreadsRuntime({
         cleanupOriginalLinkButtons();
     }
 
-    function ensureCopyButtonsForBlocks() {
+    // A share slot whose tools were placed by an earlier pass and are still
+    // attached in order needs no re-detection. Returns its root, or null when
+    // anything changed so the full detection below repairs it.
+    function getSettledShareSlotRoot(shareButton) {
+        if (!settledAnchorSlots.has(shareButton)) return null;
+        const linkEnabled = isCopyOriginalLinkEnabled();
+        const copyEnabled = isCopyPostTextEnabled();
+        const linkButton = linkEnabled ? state.linkButtonByShare.get(shareButton) : null;
+        const copyButton = copyEnabled ? state.copyButtonByShare.get(shareButton) : null;
+        if ((linkEnabled && !linkButton) || (copyEnabled && !copyButton)) return null;
+
+        const linkRoot = linkButton ? state.linkContextByButton.get(linkButton)?.root : null;
+        const copyRoot = copyButton ? state.copyContextByButton.get(copyButton)?.root : null;
+        const root = linkRoot || copyRoot;
+        if (!root || (linkRoot && copyRoot && linkRoot !== copyRoot)) return null;
+        if (!shareButton.isConnected || !root.isConnected || !root.contains?.(shareButton)) return null;
+        if (linkButton && (!linkButton.isConnected || linkButton.previousElementSibling !== shareButton)) return null;
+        if (copyButton && (!copyButton.isConnected || copyButton.previousElementSibling !== (linkButton || shareButton))) return null;
+        if (!isCompactIconRect(shareButton.getBoundingClientRect())) return null;
+        return root;
+    }
+
+    function ensureCopyButtonsForBlocks(options = {}) {
         if (!document.body) return;
 
         if (!isCopyPostTextEnabled()) cleanupTextCopyButtons();
@@ -3744,68 +3919,92 @@ export async function createThreadsRuntime({
         const activeCopyButtons = new Set();
         const activeLinkButtons = new Set();
         const seenRoots = new Set();
-        const seenSlots = new Set();
-        const actionBarCache = new WeakMap();
 
-        Array.from(document.querySelectorAll(SHARE_SVG_CANDIDATE_SELECTOR))
-            .filter((svg) => isShareSvg(svg, actionBarCache))
-            .forEach((svg) => {
-                const shareButton = findShareIconSlot(svg, document.body);
-                if (!shareButton || seenSlots.has(shareButton)) return;
-                seenSlots.add(shareButton);
-
-                const rect = shareButton.getBoundingClientRect();
-                if (!isCompactIconRect(rect)) return;
-
-                let copyButton = isCopyPostTextEnabled()
-                    ? state.copyButtonByShare.get(shareButton)
-                    : null;
-                let linkButton = isCopyOriginalLinkEnabled()
-                    ? state.linkButtonByShare.get(shareButton)
-                    : null;
-                const cachedContext = (copyButton && state.copyContextByButton.get(copyButton)) ||
-                    (linkButton && state.linkContextByButton.get(linkButton));
-                const root = cachedContext?.root?.isConnected
-                    ? cachedContext.root
-                    : findPostBlockRootFromShareButton(shareButton);
+        // Detection cost grows with every post Threads keeps in the page, so
+        // posts that already carry their tools are only checked for detachment.
+        // A resize can move the slot boundaries and always re-detects everything.
+        if (!options.fullScan) {
+            const settledCandidates = new Set();
+            state.liveLinkButtons.forEach((button) => {
+                const shareButton = state.linkContextByButton.get(button)?.shareButton;
+                if (shareButton) settledCandidates.add(shareButton);
+            });
+            state.liveCopyButtons.forEach((button) => {
+                const shareButton = state.copyContextByButton.get(button)?.shareButton;
+                if (shareButton) settledCandidates.add(shareButton);
+            });
+            settledCandidates.forEach((shareButton) => {
+                const root = getSettledShareSlotRoot(shareButton);
                 if (!root || seenRoots.has(root)) return;
                 seenRoots.add(root);
-
-                if (isCopyOriginalLinkEnabled()) {
-                    linkButton = linkButton || state.linkButtonByRoot.get(root);
-                    if (!linkButton || !linkButton.isConnected) {
-                        linkButton = createLinkToolButton(root, shareButton);
-                    } else {
-                        state.linkButtonByRoot.set(root, linkButton);
-                        state.linkButtonByShare.set(shareButton, linkButton);
-                        state.linkContextByButton.set(linkButton, { root, shareButton });
-                    }
-                }
-
-                if (isCopyPostTextEnabled()) {
-                    copyButton = copyButton || state.copyButtonByRoot.get(root);
-                    if (!copyButton || !copyButton.isConnected) {
-                        copyButton = createCopyToolButton(root, shareButton);
-                    } else {
-                        state.copyButtonByShare.set(shareButton, copyButton);
-                        state.copyContextByButton.set(copyButton, {
-                            root,
-                            shareButton,
-                            actionBar: shareButton.parentElement
-                        });
-                    }
-                }
-
-                if (linkButton && linkButton.previousElementSibling !== shareButton) {
-                    shareButton.after(linkButton);
-                }
-                const copyAnchor = linkButton || shareButton;
-                if (copyButton && copyButton.previousElementSibling !== copyAnchor) {
-                    copyAnchor.after(copyButton);
-                }
+                const linkButton = isCopyOriginalLinkEnabled() ? state.linkButtonByShare.get(shareButton) : null;
+                const copyButton = isCopyPostTextEnabled() ? state.copyButtonByShare.get(shareButton) : null;
                 if (linkButton) activeLinkButtons.add(linkButton);
                 if (copyButton) activeCopyButtons.add(copyButton);
             });
+        }
+
+        // Places the tools right after the anchor slot (share, else repost,
+        // else reply) of the post's own action row and keeps them in order.
+        const attachTools = (shareButton, root) => {
+            let copyButton = isCopyPostTextEnabled()
+                ? state.copyButtonByShare.get(shareButton)
+                : null;
+            let linkButton = isCopyOriginalLinkEnabled()
+                ? state.linkButtonByShare.get(shareButton)
+                : null;
+            // A slot Threads moved to another post keeps no tools of the old one.
+            if (copyButton && state.copyContextByButton.get(copyButton)?.root !== root) copyButton = null;
+            if (linkButton && state.linkContextByButton.get(linkButton)?.root !== root) linkButton = null;
+
+            if (isCopyOriginalLinkEnabled()) {
+                linkButton = linkButton || state.linkButtonByRoot.get(root);
+                if (!linkButton || !linkButton.isConnected) {
+                    linkButton = createLinkToolButton(root, shareButton);
+                } else {
+                    state.linkButtonByRoot.set(root, linkButton);
+                    state.linkButtonByShare.set(shareButton, linkButton);
+                    state.linkContextByButton.set(linkButton, { root, shareButton });
+                }
+            }
+
+            if (isCopyPostTextEnabled()) {
+                copyButton = copyButton || state.copyButtonByRoot.get(root);
+                if (!copyButton || !copyButton.isConnected) {
+                    copyButton = createCopyToolButton(root, shareButton);
+                } else {
+                    state.copyButtonByRoot.set(root, copyButton);
+                    state.copyButtonByShare.set(shareButton, copyButton);
+                    state.copyContextByButton.set(copyButton, {
+                        root,
+                        shareButton,
+                        actionBar: shareButton.parentElement
+                    });
+                }
+            }
+
+            if (linkButton && linkButton.previousElementSibling !== shareButton) {
+                shareButton.after(linkButton);
+            }
+            const copyAnchor = linkButton || shareButton;
+            if (copyButton && copyButton.previousElementSibling !== copyAnchor) {
+                copyAnchor.after(copyButton);
+            }
+            if (linkButton) activeLinkButtons.add(linkButton);
+            if (copyButton) activeCopyButtons.add(copyButton);
+        };
+
+        // One pass per post block, found from its own time link. A block with
+        // no single own post or no confirmed action row is skipped.
+        collectPostContainers().forEach((container) => {
+            if (seenRoots.has(container)) return;
+            seenRoots.add(container);
+            const resolved = resolvePostActionRow(container);
+            if (!resolved?.anchor) return;
+            if (resolved.settled) settledAnchorSlots.add(resolved.anchor);
+            else settledAnchorSlots.delete(resolved.anchor);
+            attachTools(resolved.anchor, container);
+        });
 
         state.liveCopyButtons.forEach((button) => {
             if (activeCopyButtons.has(button)) return;
@@ -3855,17 +4054,22 @@ export async function createThreadsRuntime({
             cached?.routeKey === routeKey &&
             cached.root?.isConnected &&
             cached.shareButton?.isConnected &&
+            // An anchor that may still move (share not readable yet) is
+            // looked up again, so the picker never pulls the tools back.
+            settledAnchorSlots.has(cached.shareButton) &&
             cached.actionBar?.isConnected
         ) {
             return cached;
         }
 
-        const candidateRoot = findDetailPostRoot();
-        const shareButton = findDetailShareButton(candidateRoot);
-        const root = (shareButton && findPostBlockRootFromShareButton(shareButton)) || candidateRoot;
-        const actionBar = shareButton?.parentElement ||
-            findDetailActionBar(root) ||
-            ensureDetailFallbackBar(root);
+        // The page's post block and its own action row. Without a confirmed
+        // row the picker gets a bar of its own instead of a guessed row, which
+        // could be a quoted post's or the reply composer's.
+        const ownBlock = findOwnPostBlock(getCurrentDetailPostInfo()?.postId);
+        if (ownBlock?.anchor && ownBlock.settled) settledAnchorSlots.add(ownBlock.anchor);
+        const root = ownBlock?.container || findDetailPostRoot();
+        const shareButton = ownBlock?.anchor || null;
+        const actionBar = ownBlock?.row || ensureDetailFallbackBar(root);
         const context = { routeKey, root, shareButton, actionBar };
         state.detailUiCache = context;
         return context;
@@ -3932,6 +4136,9 @@ export async function createThreadsRuntime({
             if (state.detailButton && state.detailButton.previousElementSibling !== downloadAnchor) {
                 downloadAnchor.after(state.detailButton);
             }
+            // A bar made while the row could not be read yet is left empty.
+            const emptyBar = root?.querySelector?.(':scope > .tm-post-media-tool-fallback');
+            if (emptyBar && emptyBar.childElementCount === 0) emptyBar.remove();
         } else {
             if (state.detailButton && state.detailButton.parentElement !== actionBar) {
                 actionBar.appendChild(state.detailButton);
@@ -3968,9 +4175,8 @@ export async function createThreadsRuntime({
         if (!root) return [];
 
         const rootRect = root.getBoundingClientRect();
-        const shareButton = findDetailShareButton(root);
-        const actionBar = findDetailActionBar(root);
-        const actionRect = (shareButton || actionBar)?.getBoundingClientRect?.();
+        const ownRow = resolvePostActionRow(root);
+        const actionRect = (ownRow?.anchor || findDetailActionBar(root))?.getBoundingClientRect?.();
         const bottomLimit = actionRect
             ? Math.min(rootRect.bottom + 16, actionRect.top + 8)
             : rootRect.bottom + 16;
@@ -3989,10 +4195,35 @@ export async function createThreadsRuntime({
             });
     }
 
+    // Page data names the post's own slots in order, so the picker can still
+    // list them when the post's block cannot be told apart on the page.
+    function collectStructuredDetailItemsWithoutRoot() {
+        const pagePostInfo = getCurrentDetailPostInfo();
+        const postId = normalizePostIdentity(pagePostInfo?.postId);
+        if (!postId) return [];
+        const structured = state.structuredMediaItemsByPostId.get(postId) || [];
+        if (!structured.length) return [];
+        const permalinkTime = Array.from(document.querySelectorAll('a[href*="/post/"]'))
+            .filter((link) => normalizePostIdentity(parsePostInfoFromUrl(link.href)?.postId) === postId)
+            .map((link) => findPostTimeInNode(link))
+            .find(Boolean) || null;
+        const postInfo = { ...pagePostInfo, createdAt: permalinkTime };
+        const structuredItems = structured.map((item, index) => ({
+            type: item.type,
+            element: null,
+            previewUrl: item.type === 'image' ? item.url : (item.previewUrl || ''),
+            resolvedUrl: item.url,
+            postInfo,
+            indexHint: index
+        }));
+        return finalizeModalItems({ rawItems: [], cachedImageItems: [], cachedVideoItems: [], structuredItems });
+    }
+
     function collectDetailPostMediaItems() {
-        const root = findDetailPostRoot();
-        if (!root) return [];
+        if (!isDetailPostPage()) return [];
         scanInlineScriptsForVideoUrls();
+        const root = findDetailPostRoot();
+        if (!root) return collectStructuredDetailItemsWithoutRoot();
 
         const pagePostInfo = getCurrentDetailPostInfo();
         const postInfo = pagePostInfo
@@ -4115,27 +4346,83 @@ export async function createThreadsRuntime({
         return [item.postInfo?.postId || '', item.type, identity, occurrence].join(':');
     }
 
+    // Stops every batch (feature switched off, runtime stopped): no queued
+    // item starts any more, though a file already handed to the browser is
+    // left to finish unless the runtime itself stops.
     function cancelBatchWork() {
-        state.batchController?.abort();
-        state.batchController = null;
-        state.batchGeneration += 1;
+        state.batches.forEach((batch) => {
+            batch.cancelled = true;
+            batch.controller.abort();
+        });
+        state.batches.clear();
+        detachActiveBatch();
+    }
+
+    // The picker stops showing a batch. The batch itself keeps running.
+    function detachActiveBatch() {
+        state.activeBatch = null;
         state.batchDownloadInProgress = false;
         state.batchResults = [];
         updateDownloadResults();
     }
 
-    async function downloadModalItems(downloadAll, activationToken, options = {}) {
-        if (stopped || !isBatchMediaDownloadEnabled() || !isValidUserActivationToken(activationToken)) return false;
-        if (state.batchDownloadInProgress) return false;
-        syncMediaRouteScope();
+    function attachBatch(batch) {
+        state.activeBatch = batch;
+        state.batchDownloadInProgress = true;
+        state.batchResults = batch.results.slice();
+        updateDownloadResults();
+    }
 
-        const sourceItems = Array.isArray(options.items) ? options.items : state.modalItems;
-        const indexedItems = sourceItems.map((item, index) => ({
+    function indexModalItems(sourceItems) {
+        return sourceItems.map((item, index) => ({
             ...item,
             taskIndex: index,
             taskOccurrence: getDownloadTaskOccurrence(item, index, sourceItems),
             key: getDownloadTaskKey(item, index, sourceItems)
         }));
+    }
+
+    // A thumbnail clicked while this page's batch runs joins the end of that
+    // batch, under its authorization, instead of being ignored. One already
+    // in the batch is not added twice.
+    function queueTilesIntoActiveBatch(indexes, sourceItems) {
+        const batch = state.activeBatch;
+        if (!batch || batch.cancelled || !state.batches.has(batch)) return false;
+        const wanted = new Set(indexes.map(Number));
+        const requested = indexModalItems(sourceItems).filter((item) => wanted.has(item.taskIndex));
+        if (!requested.length) return false;
+        const fresh = requested.filter((item) => !batch.scheduledKeys.has(item.key));
+        if (!fresh.length) {
+            toast(message('downloadAlreadyInBatch'));
+            return { queued: 0 };
+        }
+        fresh.forEach((item) => {
+            batch.scheduledKeys.add(item.key);
+            batch.queue.push(item);
+            batch.queuedResults.push({ key: item.key, item, status: 'queued' });
+        });
+        batch.results = [...batch.results, ...batch.queuedResults.filter((result) =>
+            fresh.some((item) => item.key === result.key))];
+        if (state.activeBatch === batch) {
+            state.batchResults = batch.results.slice();
+            updateDownloadResults();
+        }
+        toast(message('downloadQueued'));
+        return { queued: fresh.length };
+    }
+
+    async function downloadModalItems(downloadAll, activationToken, options = {}) {
+        if (stopped || !isBatchMediaDownloadEnabled() || !isValidUserActivationToken(activationToken)) return false;
+        syncMediaRouteScope();
+        if (state.batchDownloadInProgress) {
+            const sourceForQueue = Array.isArray(options.items) ? options.items : state.modalItems;
+            return !options.retryOnly && Array.isArray(options.indexes)
+                ? queueTilesIntoActiveBatch(options.indexes, sourceForQueue)
+                : false;
+        }
+
+        const sourceItems = Array.isArray(options.items) ? options.items : state.modalItems;
+        const indexedItems = indexModalItems(sourceItems);
         // `indexes` downloads specific tiles (a click on one thumbnail) while
         // keeping the other tiles' earlier outcomes visible and retryable.
         const onlyIndexes = !options.retryOnly && Array.isArray(options.indexes)
@@ -4158,20 +4445,31 @@ export async function createThreadsRuntime({
             return { results: previousResults, counts: summarizeDownloadResults(previousResults), completed: true };
         }
 
-        const generation = ++state.batchGeneration;
+        // Each batch runs on its own: leaving the page detaches it from the
+        // picker and it finishes in the background, while the next page can
+        // start its own. Coming back reattaches it (see syncMediaRouteScope).
         const controller = new AbortController();
-        state.batchController = controller;
-        state.batchDownloadInProgress = true;
-        if (!options.retryOnly) state.batchResults = keptResults.slice();
+        const batch = {
+            controller,
+            routeKey: getMediaRouteKey(),
+            results: options.retryOnly ? state.batchResults.slice() : keptResults.slice(),
+            cancelled: false,
+            scheduledKeys: new Set((options.retryOnly ? items.filter((item) => retryKeys.has(item.key)) : items)
+                .map((item) => item.key)),
+            queue: [],
+            queuedResults: []
+        };
+        state.batches.add(batch);
+        const batchToken = Object.freeze({ batch });
+        trustedActivationTokens.add(batchToken);
+        attachBatch(batch);
         setBatchDownloadButtonsDisabled(true);
-        updateDownloadResults();
         const downloadFn = options.downloadFn || downloadItem;
         const resolveItem = options.resolveItem || mediaItemFromElementWithRetry;
         const delayFn = options.delayFn || ((delayMs) =>
             new Promise((resolve) => window.setTimeout(resolve, delayMs))
         );
-        const isActive = () => !stopped && generation === state.batchGeneration &&
-            isBatchMediaDownloadEnabled() && isValidUserActivationToken(activationToken);
+        const isActive = () => !stopped && !batch.cancelled && isBatchMediaDownloadEnabled();
         try {
             toast(message('preparingDownloads', {
                 count: options.retryOnly ? items.filter(item => retryKeys.has(item.key)).length : items.length
@@ -4181,29 +4479,42 @@ export async function createThreadsRuntime({
                 signal: controller.signal, isActive,
                 resolveItem: item => item.resolvedUrl ? {
                     type: item.type, url: item.resolvedUrl, element: item.element,
-                    contextElement: item.element, postInfo: item.postInfo
+                    contextElement: item.element, postInfo: item.postInfo,
+                    ...(item.slotPosition ? { slotPosition: item.slotPosition } : {})
                 } : resolveItem(item.element),
                 async downloadItem(resolved, item) {
+                    // Switching batch downloads off stops the queue, but a file
+                    // already handed to the browser is left to finish. Only
+                    // stopping the runtime (consent revoked, extension shut
+                    // down) cancels a running transfer.
+                    if (controller.signal.aborted) return { ok: false };
                     let completion;
                     const ok = await downloadFn({
                         ...resolved, contextElement: item.element
-                    }, activationToken, {
-                        ...options.downloadOptions, signal: controller.signal,
+                    }, batchToken, {
+                        ...options.downloadOptions,
                         onOutcome(outcome) { completion = outcome.completion; }
                     });
                     return { ok, ...(completion ? { completion } : {}) };
                 },
                 delay: delayFn,
+                takeQueuedItems: () => batch.queue.splice(0),
                 onResult(_result, results) {
                     if (!isActive()) return;
-                    state.batchResults = keptResults.length ? [...keptResults, ...results] : results;
+                    // Queued thumbnails keep showing as queued until they run.
+                    const waiting = batch.queuedResults.filter((queued) =>
+                        !results.some((result) => result.key === queued.key));
+                    batch.results = [...keptResults, ...results, ...waiting];
+                    if (state.activeBatch !== batch) return;
+                    state.batchResults = batch.results;
                     updateDownloadResults();
                 }
             });
         } finally {
-            if (generation === state.batchGeneration) {
+            state.batches.delete(batch);
+            if (state.activeBatch === batch) {
+                state.activeBatch = null;
                 state.batchDownloadInProgress = false;
-                state.batchController = null;
                 updateDownloadResults();
             }
         }
@@ -4231,7 +4542,11 @@ export async function createThreadsRuntime({
         state.mediaRouteKey = nextScope.routeKey;
         if (nextScope.changed) {
             hideHoverButton();
-            cancelBatchWork();
+            // Batches keep running across pages; the picker only shows the one
+            // started on the page now open, so it cannot be started twice.
+            detachActiveBatch();
+            const returning = Array.from(state.batches).find((batch) => batch.routeKey === nextScope.routeKey);
+            if (returning) attachBatch(returning);
             state.diagnostics.routeTransitions += 1;
             // Media records are bound to a post code, not to a route. Threads
             // plays logged-in video through blob: URLs and preloads the next
@@ -4293,12 +4608,13 @@ export async function createThreadsRuntime({
         if (!document.body) return;
 
         state.diagnostics.fullRefreshes += 1;
+        mediaCreditPass += 1;
 
         syncMediaRouteScope();
         if (options.scanNetwork !== false) {
             scanInlineScriptsForVideoUrls();
         }
-        ensureCopyButtonsForBlocks();
+        ensureCopyButtonsForBlocks({ fullScan: options.fullShareScan === true });
         ensureDetailButton();
         refreshHoverButtonLayout();
         refreshOpenPostMediaModal();
@@ -4310,6 +4626,7 @@ export async function createThreadsRuntime({
 
         state.scanTimer = window.setTimeout(() => {
             state.scanTimer = 0;
+            if (deferRefreshWhileHidden()) return;
             const scanNetwork = state.pendingScanNetworkRefresh;
             state.pendingScanNetworkRefresh = false;
             refreshButtons({ scanNetwork });
@@ -4325,7 +4642,7 @@ export async function createThreadsRuntime({
             const fullRefresh = state.pendingLayoutFullRefresh;
             state.pendingLayoutFullRefresh = false;
             if (fullRefresh) {
-                refreshButtons({ scanNetwork: false });
+                refreshButtons({ scanNetwork: false, fullShareScan: true });
             } else {
                 refreshHoverButtonLayout();
             }
@@ -4424,20 +4741,28 @@ export async function createThreadsRuntime({
         });
         let overflow = Array.from(state.structuredMediaItemsByPostId.values())
             .reduce((total, items) => total + items.length, 0) - MAX_STRUCTURED_RECORDS_PER_ROUTE;
+        // Evict whole posts only: a post missing its first slots would shift
+        // every carousel position that names its downloaded files.
         while (overflow > 0 && state.structuredMediaItemsByPostId.size) {
             const oldestPostId = state.structuredMediaItemsByPostId.keys().next().value;
-            const oldestItems = state.structuredMediaItemsByPostId.get(oldestPostId) || [];
-            if (oldestItems.length <= overflow) {
-                overflow -= oldestItems.length;
-                state.structuredMediaItemsByPostId.delete(oldestPostId);
-            } else {
-                state.structuredMediaItemsByPostId.set(oldestPostId, oldestItems.slice(overflow));
-                overflow = 0;
-            }
+            overflow -= (state.structuredMediaItemsByPostId.get(oldestPostId) || []).length;
+            state.structuredMediaItemsByPostId.delete(oldestPostId);
         }
     }
 
+    const MAX_REMEMBERED_CAPTION_LENGTH = 20000;
+    function rememberPostCaptions(value) {
+        collectPostCaptions(value).forEach((caption, code) => {
+            const postId = normalizePostIdentity(code);
+            if (!postId || caption.length > MAX_REMEMBERED_CAPTION_LENGTH) return;
+            state.captionsByPostId.delete(postId);
+            state.captionsByPostId.set(postId, caption);
+        });
+        trimMapToSize(state.captionsByPostId, 160);
+    }
+
     function walkJsonForVideoUrls(value, postCode) {
+        rememberPostCaptions(value);
         const records = collectStructuredMediaUrls(value, postCode);
         rememberStructuredMediaOrder(records);
         records.forEach((record) => {
@@ -4481,7 +4806,7 @@ export async function createThreadsRuntime({
 
             state.scannedScriptContents.set(script, text);
             if (utf8ByteLength(text) > NETWORK_RESPONSE_MAX_BYTES) return;
-            if (!/video_versions|playable_url|video_url|image_versions|\.mp4|\.jpe?g|\.hei[cf]|\.png|\.webp|bytestart|byteend/i.test(text)) return;
+            if (!/video_versions|playable_url|video_url|image_versions|"caption"|\.mp4|\.jpe?g|\.hei[cf]|\.png|\.webp|bytestart|byteend/i.test(text)) return;
 
             extractVideoUrlsFromText(text, getMediaRouteKey());
         });
@@ -4696,6 +5021,25 @@ export async function createThreadsRuntime({
         return uninstall;
     }
 
+    // Only these elements feed a refresh: posts and their identity, action-row
+    // controls, media, and inline data scripts. Text nodes and text-only
+    // elements (counters, tooltips, expanded captions) cannot change any of them.
+    const REFRESH_RELEVANT_SELECTOR = [
+        'svg', 'img', 'video', 'picture', 'source', 'script', 'time',
+        'a[href*="/post/"]', 'button', '[role="button"]',
+        'article', '[role="article"]', '[data-pressable-container]'
+    ].join(',');
+    const REFRESH_MEDIA_ATTRIBUTE_SELECTOR = 'img,video,source';
+    const PLUGIN_NODE_SELECTOR = `.${POST_TOOL_CLASS}, .${COPY_TOOL_CLASS}, .${LINK_TOOL_CLASS}, .${BUTTON_CLASS}, #${TOAST_ID}, #${MODAL_ID}`;
+
+    function isRefreshRelevantNode(node) {
+        if (node?.nodeType !== Node.ELEMENT_NODE) return false;
+        if (typeof node.matches !== 'function') return true;
+        if (node.matches(PLUGIN_NODE_SELECTOR)) return false;
+        return node.matches(REFRESH_RELEVANT_SELECTOR) ||
+            Boolean(node.querySelector?.(REFRESH_RELEVANT_SELECTOR));
+    }
+
     function isInsidePluginOverlay(node) {
         const element = node?.nodeType === Node.ELEMENT_NODE ? node : node?.parentElement;
         return Boolean(element?.closest?.(`#${MODAL_ID}, #${TOAST_ID}`));
@@ -4714,19 +5058,15 @@ export async function createThreadsRuntime({
                 // status, thumbnails) never affect page media; rescanning the whole
                 // page for them made every click in the open dialog lag.
                 if (isInsidePluginOverlay(mutation.target)) return false;
-                if (mutation.type === 'attributes') return true;
+                if (mutation.type === 'attributes') {
+                    return mutation.target?.matches?.(REFRESH_MEDIA_ATTRIBUTE_SELECTOR) !== false;
+                }
 
                 const changedNodes = [
                     ...Array.from(mutation.addedNodes || []),
                     ...Array.from(mutation.removedNodes || [])
                 ];
-                return changedNodes.some((node) => {
-                    const element = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
-                    if (!element) return false;
-                    return !element.matches?.(
-                        `.${POST_TOOL_CLASS}, .${COPY_TOOL_CLASS}, .${LINK_TOOL_CLASS}, .${BUTTON_CLASS}, #${TOAST_ID}, #${MODAL_ID}`
-                    );
-                });
+                return changedNodes.some(isRefreshRelevantNode);
             });
 
             if (requiresRefresh) scheduleRefresh();
@@ -4753,6 +5093,26 @@ export async function createThreadsRuntime({
         return Boolean(modal && modal.dataset?.tmHidden !== '1');
     }
 
+    function isDocumentHidden() {
+        return document?.visibilityState === 'hidden';
+    }
+
+    // A hidden tab shows nothing to act on, so refreshes wait until it is
+    // visible again instead of laying out the page in the background. A pending
+    // inline-data scan stays pending and runs with the catch-up refresh.
+    function deferRefreshWhileHidden() {
+        if (!isDocumentHidden()) return false;
+        state.refreshDeferredWhileHidden = true;
+        state.diagnostics.hiddenDeferredRefreshes += 1;
+        return true;
+    }
+
+    function handleVisibilityChange() {
+        if (isDocumentHidden() || !state.refreshDeferredWhileHidden) return;
+        state.refreshDeferredWhileHidden = false;
+        scheduleRefresh();
+    }
+
     // Timed full scans pause while the media dialog is open so clicks in it stay
     // responsive. The MutationObserver still refreshes on real page changes, and
     // a refresh-driven rescan resumes on the next tick after the dialog closes.
@@ -4761,9 +5121,12 @@ export async function createThreadsRuntime({
             state.diagnostics.pausedPeriodicRefreshes += 1;
             return;
         }
+        if (deferRefreshWhileHidden()) return;
         refreshButtons(options);
     }
 
+    // The configurable background full scan is the only timed refresh; real
+    // page changes already refresh through the MutationObserver.
     function startBackgroundScanInterval() {
         if (state.backgroundScanIntervalId) {
             window.clearInterval(state.backgroundScanIntervalId);
@@ -4774,13 +5137,7 @@ export async function createThreadsRuntime({
 
     function initRefreshListeners() {
         bindHoverEvents();
-        if (state.uiRefreshIntervalId) {
-            window.clearInterval(state.uiRefreshIntervalId);
-        }
-        state.uiRefreshIntervalId = window.setInterval(
-            () => runPeriodicRefresh({ scanNetwork: false }),
-            5000
-        );
+        listen(document, 'visibilitychange', handleVisibilityChange);
         startBackgroundScanInterval();
     }
 
@@ -4797,9 +5154,12 @@ export async function createThreadsRuntime({
             findDetailPostRoot,
             copyText,
             copyPostBlockCleanLink,
+            copyPostBlockText,
             createUserActivationToken,
             downloadItem,
             downloadModalItems,
+            syncMediaRouteScope,
+            getBatchResults: () => state.batchResults.slice(),
             downloadViaBlob,
             ensureCopyButtonsForBlocks,
             ensureDetailButton,
@@ -4814,7 +5174,11 @@ export async function createThreadsRuntime({
             resolveVideoUrl,
             findBestPostInfoInNode,
             findNativeShareMenuContainer,
-            findShareSvgFromEvent,
+            findShareActionFromEvent,
+            countTopLevelPostBlocks,
+            classifyActionIcon,
+            resolvePostActionRow,
+            getOwnPostInfo,
             getPostBlockTextBoundary,
             getRenderedPostText,
             hasOverlappingVideoControl,
@@ -4844,8 +5208,7 @@ export async function createThreadsRuntime({
                 ].filter(Boolean).length,
                 animationFrameCount: Number(Boolean(state.hoverMoveRaf)) +
                     Number(Boolean(state.rafRefresh)),
-                activeIntervalCount: Number(Boolean(state.backgroundScanIntervalId)) +
-                    Number(Boolean(state.uiRefreshIntervalId)),
+                activeIntervalCount: Number(Boolean(state.backgroundScanIntervalId)),
                 observerActive: Boolean(state.observer)
             }),
             getShareContextInvalidReason,
@@ -4928,9 +5291,7 @@ export async function createThreadsRuntime({
             state.observer?.disconnect?.();
             state.observer = null;
             window.clearInterval(state.backgroundScanIntervalId);
-            window.clearInterval(state.uiRefreshIntervalId);
             state.backgroundScanIntervalId = 0;
-            state.uiRefreshIntervalId = 0;
             window.clearTimeout(state.initObserverTimer);
             state.initObserverTimer = 0;
             state.startupTimers.splice(0).forEach((timerId) => window.clearTimeout(timerId));
@@ -4973,6 +5334,7 @@ export async function createThreadsRuntime({
         state.videoUrlsByPostId.clear();
         state.imageUrlsByPostId.clear();
         state.structuredMediaItemsByPostId.clear();
+        state.captionsByPostId.clear();
         state.postRefetches.clear();
         return true;
     }

@@ -161,42 +161,19 @@ test('interruption reports a failure state and removes temporary ownership metad
     assert.deepEqual(f.sessions, {});
 });
 
-test('closing or navigating a tab cancels only its owned transfers and clears their metadata', async () => {
+test('consent revocation cancels every owned download and clears its records', async () => {
     const f = fixture();
     await f.handler(f.message, f.sender);
     f.sessions['threadsDownload:99'] = { tabId: 99, createdAt: Date.now() };
-    await f.handler.cancelTabDownloads(7);
-    assert.deepEqual(f.cancelled, [42]);
-    assert.deepEqual(Object.keys(f.sessions), ['threadsDownload:99']);
+    f.sessions['unrelated'] = { keep: true };
+    await f.handler.cancelAllDownloads();
+    assert.deepEqual(f.cancelled.sort(), [42, 99]);
+    assert.deepEqual(Object.keys(f.sessions), ['unrelated']);
 });
 
-test('tab navigation while the download API is pending cancels it as soon as the ID arrives', async () => {
+test('the handler no longer exposes tab-wide cancellation', () => {
     const f = fixture();
-    let entered;
-    let release;
-    const started = new Promise((resolve) => { entered = resolve; });
-    f.downloadApi.download = async () => {
-        entered();
-        return new Promise((resolve) => { release = resolve; });
-    };
-    const pending = f.handler(f.message, f.sender);
-    await started;
-    await f.handler.cancelTabDownloads(7);
-    release(42);
-    assert.deepEqual(await pending, { ok: false, error: 'permission_revoked' });
-    assert.deepEqual(f.cancelled, [42]);
-    assert.deepEqual(f.sessions, {});
-});
-
-test('navigation during the initial consent read prevents the transfer from starting', async () => {
-    const f = fixture();
-    let release;
-    f.storage.get = async () => new Promise((resolve) => { release = resolve; });
-    const pending = f.handler(f.message, f.sender);
-    await f.handler.cancelTabDownloads(7);
-    release({ consent: acceptPageDisclosure() });
-    assert.deepEqual(await pending, { ok: false, error: 'permission_revoked' });
-    assert.deepEqual(f.downloads, []);
+    assert.equal(f.handler.cancelTabDownloads, undefined);
 });
 
 test('tracking refuses new work at the bounded limit and prunes stale metadata before admission', async () => {
@@ -210,6 +187,32 @@ test('tracking refuses new work at the bounded limit and prunes stale metadata b
     assert.deepEqual(await f.handler(f.message, f.sender), { ok: true, downloadId: 42 });
     assert.equal(Object.keys(f.sessions).length, 128);
     assert.equal(f.sessions['threadsDownload:100'], undefined);
+});
+
+test('at the bounded limit, records of finished transfers are released for new work', async () => {
+    const f = fixture();
+    for (let id = 100; id < 228; id += 1) {
+        f.sessions['threadsDownload:' + id] = { tabId: id, createdAt: Date.now() };
+    }
+    f.downloadApi.search = async ({ id }) => {
+        f.searches.push({ id });
+        if (id === 100) return [{ id, state: 'complete' }];
+        if (id === 101) return [];
+        return [{ id, state: 'in_progress' }];
+    };
+    assert.deepEqual(await f.handler(f.message, f.sender), { ok: true, downloadId: 42 });
+    assert.equal(f.sessions['threadsDownload:100'], undefined);
+    assert.equal(f.sessions['threadsDownload:101'], undefined);
+    assert.ok(f.sessions['threadsDownload:102']);
+    assert.deepEqual(f.cancelled, []);
+});
+
+test('below the limit, admission does not query Chrome for other transfers', async () => {
+    const f = fixture();
+    f.sessions['threadsDownload:100'] = { tabId: 3, createdAt: Date.now() };
+    assert.deepEqual(await f.handler(f.message, f.sender), { ok: true, downloadId: 42 });
+    assert.deepEqual(f.searches, []);
+    assert.ok(f.sessions['threadsDownload:100']);
 });
 
 test('failed ownership persistence cancels the started transfer', async () => {

@@ -1,7 +1,7 @@
 import { createDownloadMessageHandler } from './download-handler.js';
 import { validateExtensionSender } from './download-handler.js';
 import { reconcileCaptureRegistration } from './capture-registration.js';
-import { canCaptureNetwork } from '../shared/consent-state.js';
+import { canCaptureNetwork, canProcessPage } from '../shared/consent-state.js';
 import { isSensitiveThreadsRoute } from '../shared/network-policy.js';
 import { CONSENT_STORAGE_KEY } from './storage-keys.js';
 import { stopMainCaptureInPage } from './main-capture-runtime.js';
@@ -95,15 +95,15 @@ export function bootstrapServiceWorker(extensionApi = globalThis.chrome) {
     extensionApi.runtime.onInstalled.addListener(requestReconcile);
     extensionApi.runtime.onStartup.addListener(requestReconcile);
     extensionApi.storage.onChanged.addListener((changes, areaName) => {
-        if (areaName === 'local' && changes[CONSENT_STORAGE_KEY]) requestReconcile();
+        if (areaName !== 'local' || !changes[CONSENT_STORAGE_KEY]) return;
+        requestReconcile();
+        if (!canProcessPage(changes[CONSENT_STORAGE_KEY].newValue)) {
+            void handleDownloadMessage.cancelAllDownloads().catch(() => {});
+        }
     });
-    const cancelTabDownloads = (tabId) => {
-        void handleDownloadMessage.cancelTabDownloads(tabId).catch(() => {});
-    };
-    extensionApi.tabs?.onRemoved?.addListener(cancelTabDownloads);
-    extensionApi.tabs?.onUpdated?.addListener((tabId, changeInfo) => {
-        if (changeInfo.status === 'loading' || changeInfo.url) cancelTabDownloads(tabId);
-    });
+    // Downloads handed to Chrome are left to finish when their tab navigates
+    // (including Threads' in-app navigation) or closes. Revoking page consent
+    // cancels all of them, open tab or not (see the listener above).
 
     // The toolbar button opens popup.html (manifest default_popup), which links to
     // the full options page, so no action.onClicked handler is registered.

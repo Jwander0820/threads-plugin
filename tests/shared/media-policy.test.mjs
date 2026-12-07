@@ -77,6 +77,24 @@ test('filename builder is deterministic and normalizes jpeg extension', () => {
     }), '_yunaaa_.07_20260812-010203Z_POST_A_video_02.mp4');
 });
 
+test('filename builder keeps repeated underscores in account names and post ids', () => {
+    assert.equal(buildMediaFilename({
+        type: 'image',
+        url: 'https://cdninstagram.com/media/photo.jpg',
+        postInfo: { author: 'piko__0507', postId: 'Dg__x_', createdAt: new Date('2026-10-10T13:30:55Z') },
+        sequence: '02'
+    }), 'piko__0507_20261010-133055Z_Dg__x__photo_02.jpg');
+});
+
+test('filename builder replaces characters Windows rejects with one underscore per run', () => {
+    assert.equal(buildMediaFilename({
+        type: 'image',
+        url: 'https://cdninstagram.com/media/photo.jpg',
+        postInfo: { author: '@a :b', postId: 'P<>\u0007Q', createdAt: new Date('2026-10-10T13:30:55Z') },
+        sequence: '01'
+    }), 'a_b_20261010-133055Z_P_Q_photo_01.jpg');
+});
+
 test('filename builder names Threads HEIC-to-JPEG renditions as jpg', () => {
     assert.equal(buildMediaFilename({
         type: 'image',

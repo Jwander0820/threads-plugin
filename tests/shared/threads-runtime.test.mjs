@@ -80,10 +80,12 @@ function createThreadsActionFixture({
         for (let current = node; current; current = current.parentElement) {
             if (selectorContainsClass(selector, current.className)) return current;
             if (isArticleSelector(selector) && current.tagName === 'ARTICLE') return current;
+            if (isPostLinkSelector(selector) && current.tagName === 'A') return current;
             if (isInteractiveSelector(selector) && current.tagName === 'BUTTON') return current;
         }
         return null;
     };
+    const isTimeSelector = (selector) => selector === 'time' || selector === 'time[datetime]';
 
     const makeToolNode = (tagName) => {
         const attributes = new Map();
@@ -149,19 +151,30 @@ function createThreadsActionFixture({
         tagName: 'ARTICLE',
         parentElement: null,
         isConnected: true,
+        children: [],
         getBoundingClientRect: () => rect(120, 80, 640, 620),
         matches(selector) { return isArticleSelector(selector); },
         closest(selector) { return closestFrom(this, selector); },
         contains(candidate) { return contains(this, candidate); },
         hasAttribute() { return false; },
+        appendChild(node) {
+            if (node.parentElement) node.remove();
+            this.children.push(node);
+            node.parentElement = this;
+            node.isConnected = true;
+            return node;
+        },
         querySelector(selector) {
-            if (selector === 'time[datetime]' && includePostIdentity) return timeNode;
+            if (isTimeSelector(selector) && includePostIdentity) return timeNode;
+            if (selector === ':scope > .tm-post-media-tool-fallback') {
+                return this.children.find((child) => child.className === 'tm-post-media-tool-fallback') || null;
+            }
             return null;
         },
         querySelectorAll(selector) {
             if (isShareCandidateSelector(selector)) return svgs;
             if (isPostLinkSelector(selector)) return includePostIdentity ? [postLink] : [];
-            if (selector === 'time[datetime]') return includePostIdentity ? [timeNode] : [];
+            if (isTimeSelector(selector)) return includePostIdentity ? [timeNode] : [];
             if (selector === 'div') return this.actionBars || [actionBar];
             if (selector === 'img, video') return [];
             return [];
@@ -183,7 +196,7 @@ function createThreadsActionFixture({
         },
         querySelectorAll(selector) {
             if (selector === 'svg' || isShareCandidateSelector(selector)) return svgs;
-            if (isPostLinkSelector(selector) || selector === 'time[datetime]') return [];
+            if (isPostLinkSelector(selector) || isTimeSelector(selector)) return [];
             if (selector === 'button,a,[role="button"]') {
                 return this.children.filter((child) => child.tagName === 'BUTTON');
             }
@@ -246,14 +259,16 @@ function createThreadsActionFixture({
         tagName: 'A',
         href: `https://www.threads.com/@author/post/${postId}`,
         parentElement: root,
+        getAttribute(name) { return name === 'href' ? `/@author/post/${postId}` : null; },
         matches(selector) { return isPostLinkSelector(selector); },
         closest(selector) { return closestFrom(this, selector); },
-        contains(candidate) { return candidate === this; },
+        contains(candidate) { return candidate === this || candidate === timeNode; },
+        querySelector(selector) { return isTimeSelector(selector) ? timeNode : null; },
         getBoundingClientRect: () => rect(160, 100, 120, 24)
     };
     const timeNode = {
         tagName: 'TIME',
-        parentElement: root,
+        parentElement: postLink,
         getAttribute(name) { return name === 'datetime' ? '2026-08-20T00:00:00.000Z' : null; },
         matches(selector) { return selector === 'time[datetime]'; },
         closest(selector) { return closestFrom(this, selector); },
@@ -279,6 +294,7 @@ function createThreadsActionFixture({
         querySelector() { return null; },
         querySelectorAll(selector) {
             if (isShareCandidateSelector(selector)) return svgs;
+            if (isTimeSelector(selector)) return includePostIdentity ? [timeNode] : [];
             if (isPostLinkSelector(selector)) return [];
             return [];
         },
@@ -302,6 +318,7 @@ function createThreadsActionFixture({
         querySelectorAll(selector) {
             if (isShareCandidateSelector(selector)) return svgs;
             if (selector === 'article,[role="article"]') return [root];
+            if (isTimeSelector(selector)) return includePostIdentity ? [timeNode] : [];
             if (isPostLinkSelector(selector) || selector === 'img, video') return [];
             return [];
         }
@@ -411,6 +428,47 @@ test('IG embedded MP4 remains batch media above the viewport and replaces its st
         cachedImageItems: [], cachedVideoItems: []
     });
     assert.deepEqual(liveResult.map(item => [item.type, item.resolvedUrl]), [['video', mp4]]);
+});
+
+test('the picker lists one video once whichever sources and renditions name it', async () => {
+    const runtime = await createThreadsRuntime({ platform: fakePlatform() });
+    const efg = (assetId) => encodeURIComponent(btoa(JSON.stringify({ vencode_tag: 'xpv_progressive', xpv_asset_id: assetId })));
+    const clip = (host, path, assetId) => `https://${host}/o1/v/t2/f2/m86/${path}.mp4?efg=${efg(assetId)}&oh=${path}`;
+    const poster = 'https://scontent-tpe1-1.cdninstagram.com/v/t51.2885-15/111_222_333_n.jpg?ig_cache_key=POSTER';
+    const fromPageData = clip('scontent-tpe1-1.cdninstagram.com', 'pagedata', 5550001);
+    const fromQuotePayload = clip('instagram.ftpe8-3.fna.fbcdn.net', 'quoted', 5550001);
+    const fromPlayer = clip('instagram.ftpe8-2.fna.fbcdn.net', 'player', 5550001);
+    const video = { type: 'video', previewUrl: poster };
+
+    // The structured slot, a DOM player with another rendition, the poster
+    // image and both cache layers.
+    const items = runtime.testing.finalizeModalItems({
+        structuredItems: [{ ...video, resolvedUrl: fromPageData }],
+        rawItems: [
+            { ...video, resolvedUrl: fromPlayer },
+            { type: 'image', resolvedUrl: poster, previewUrl: poster }
+        ],
+        cachedImageItems: [{ type: 'image', resolvedUrl: poster, previewUrl: poster }],
+        cachedVideoItems: [{ type: 'video', resolvedUrl: fromQuotePayload, previewUrl: '' }]
+    });
+    assert.deepEqual(items.map((item) => [item.type, item.resolvedUrl]), [['video', fromPageData]]);
+
+    // Without structured data the DOM and cache fallback is held to the same rule.
+    const fallback = runtime.testing.finalizeModalItems({
+        structuredItems: [],
+        rawItems: [{ ...video, resolvedUrl: fromPlayer }, { type: 'image', resolvedUrl: poster, previewUrl: poster }],
+        cachedImageItems: [{ type: 'image', resolvedUrl: poster, previewUrl: poster }],
+        cachedVideoItems: [{ type: 'video', resolvedUrl: fromPageData, previewUrl: '' }, { type: 'video', resolvedUrl: fromQuotePayload, previewUrl: '' }]
+    });
+    assert.deepEqual(fallback.map((item) => [item.type, item.resolvedUrl]), [['video', fromPlayer]]);
+
+    // Two different clips in one post both stay.
+    const second = clip('scontent-tpe1-1.cdninstagram.com', 'second', 5550002);
+    const pair = runtime.testing.finalizeModalItems({
+        structuredItems: [{ ...video, resolvedUrl: fromPageData }, { type: 'video', resolvedUrl: second, previewUrl: '' }],
+        rawItems: [], cachedImageItems: [], cachedVideoItems: []
+    });
+    assert.deepEqual(pair.map((item) => item.resolvedUrl), [fromPageData, second]);
 });
 
 test('post text cleaner preserves label-like body text unless a trailing UI control is identified', async () => {
@@ -549,9 +607,11 @@ test('post text extractor keeps every text segment when one contains a small inl
         initialOptions: {}
     });
 
+    // The live post (CASE-002) has a blank line between these paragraphs;
+    // Threads draws it as the 10px gap between the two blocks.
     assert.equal(
         runtime.testing.extractPostBlockText(root, actionBar),
-        `${titleText}\n${farmText}`
+        `${titleText}\n\n${farmText}`
     );
 });
 
@@ -886,7 +946,9 @@ test('rounded glyph recognition retains geometry and ownership checks and reject
     for (const overrides of [
         { includePostIdentity: false },
         { actionSlotSize: 100 },
-        { actionPaths: ['', '', '', THREADS_ROUNDED_SHARE_GLYPH_TEST_PATH.replace('M7.247', 'M7.267')] }
+        // A recognised label decides on its own, so the shape check runs
+        // with a label it cannot read.
+        { actionLabels: ['いいね', 'コメント', 'リツイート', 'Partager'], actionPaths: ['', '', '', THREADS_ROUNDED_SHARE_GLYPH_TEST_PATH.replace('M7.247', 'M7.267')] }
     ]) {
         const fixture = createThreadsActionFixture({
             actionLabels: ['いいね', '返信', '再投稿', 'シェアする'],
@@ -899,6 +961,86 @@ test('rounded glyph recognition retains geometry and ownership checks and reject
         assert.equal(runtime.testing.isShareSvg(fixture.svgs[3]), false);
         runtime.testing.ensureCopyButtonsForBlocks();
         assert.equal(fixture.toolCount('tm-post-copy-tool-button'), 0);
+    }
+});
+
+// Native Threads glyphs as served on 2026-12-06. Ephemeral and close-friends
+// posts render like, reply and a countdown or bookmark, with no share icon.
+const THREADS_REPLY_GLYPH_TEST_PATH = 'M12 3a9 9 0 0 0 0 18c1.414 0 2.75-.325 3.937-.904a1 1 0 0 1 .614-.086l4.206.752-.764-4.17a1 1 0 0 1 .086-.621C20.67 14.774 21 13.427 21 12a9 9 0 0 0-9-9zM1 12C1 5.925 5.925 1 12 1s11 4.925 11 11c0 1.62-.351 3.162-.982 4.549l.966 5.27a1 1 0 0 1-1.16 1.165l-5.312-.95C15.134 22.656 13.606 23 12 23 5.925 23 1 18.075 1 12z';
+const THREADS_REPOST_GLYPH_TEST_PATH = 'M4.516 6.999a8.99 8.99 0 0 1 7.483-4 9.002 9.002 0 0 1 8.294 5.498 1 1 0 0 0 1.842-.78A11.002 11.002 0 0 0 11.999 1C8.278 1 4.99 2.848 3 5.674V3a1 1 0 1 0-2 0v5a1 1 0 0 0 1 1h5a1 1 0 0 0 0-2H4.517z';
+const LIKE_TEST_PATH = 'M4 4h16v16H4z';
+const BOOKMARK_TEST_PATH = 'M4 3H20V22L12 17L4 22Z';
+const COUNTDOWN_TEST_PATH = 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 5h-2v6l5 3 1-1.7-4-2.3z';
+
+test('rows without share keep tools after reply or repost, ahead of countdown or bookmark', async (t) => {
+    const previousLocation = globalThis.location;
+    globalThis.location = { href: 'https://www.threads.com/@author/post/POST_1' };
+    t.after(() => {
+        if (previousLocation === undefined) delete globalThis.location;
+        else globalThis.location = previousLocation;
+    });
+    const cases = [
+        { name: 'ephemeral', paths: [LIKE_TEST_PATH, THREADS_REPLY_GLYPH_TEST_PATH, COUNTDOWN_TEST_PATH], anchor: 1 },
+        { name: 'close friends', paths: [LIKE_TEST_PATH, THREADS_REPLY_GLYPH_TEST_PATH, BOOKMARK_TEST_PATH], anchor: 1 },
+        // Minified glyphs drop separators; arc flags may merge, so only the
+        // opening and a flag-free run are compared.
+        { name: 'minified reply', paths: [LIKE_TEST_PATH, THREADS_REPLY_GLYPH_TEST_PATH.replace('a9 9 0 0 0 0 18c1.414 0 2.75-.325', 'a9 9 0 00018c1.414 0 2.75-.325'), BOOKMARK_TEST_PATH], anchor: 1 },
+        { name: 'repost without share', paths: [LIKE_TEST_PATH, THREADS_REPLY_GLYPH_TEST_PATH, THREADS_REPOST_GLYPH_TEST_PATH, BOOKMARK_TEST_PATH], anchor: 2 }
+    ];
+    for (const fixtureCase of cases) {
+        const fixture = createThreadsActionFixture({
+            actionLabels: fixtureCase.paths.map(() => null),
+            actionPaths: fixtureCase.paths
+        });
+        const runtime = await createThreadsRuntime({
+            platform: fakePlatform(), document: fixture.document, window: fixture.window, initialOptions: {}
+        });
+        for (const svg of fixture.svgs) assert.equal(runtime.testing.isShareSvg(svg), false, fixtureCase.name);
+        const expected = [...fixture.slots];
+        expected.splice(fixtureCase.anchor + 1, 0, 'tm-post-link-tool-button', 'tm-post-copy-tool-button', 'tm-post-media-tool-button');
+        for (let pass = 0; pass < 3; pass += 1) {
+            runtime.testing.ensureCopyButtonsForBlocks();
+            runtime.testing.ensureDetailButton();
+            assert.deepEqual(
+                fixture.actionBar.children.map((node) => fixture.slots.includes(node) ? node : node.className),
+                expected,
+                `${fixtureCase.name} pass ${pass}`
+            );
+        }
+    }
+});
+
+test('reply glyph rows need post identity and the exact glyph, and never double up with share', async () => {
+    for (const overrides of [
+        { includePostIdentity: false },
+        { actionPaths: [LIKE_TEST_PATH, THREADS_REPLY_GLYPH_TEST_PATH.replace('c1.414', 'c1.514'), BOOKMARK_TEST_PATH] },
+        { actionSlotSize: 100 }
+    ]) {
+        const fixture = createThreadsActionFixture({
+            actionLabels: [null, null, null],
+            actionPaths: [LIKE_TEST_PATH, THREADS_REPLY_GLYPH_TEST_PATH, BOOKMARK_TEST_PATH],
+            ...overrides
+        });
+        const runtime = await createThreadsRuntime({
+            platform: fakePlatform(), document: fixture.document, window: fixture.window, initialOptions: {}
+        });
+        runtime.testing.ensureCopyButtonsForBlocks();
+        assert.equal(fixture.tools().length, 0, JSON.stringify(Object.keys(overrides)));
+    }
+
+    const fixture = createThreadsActionFixture({
+        actionLabels: [null, null, null, null],
+        actionPaths: [LIKE_TEST_PATH, THREADS_REPLY_GLYPH_TEST_PATH, THREADS_REPOST_GLYPH_TEST_PATH, THREADS_SHARE_GLYPH_TEST_PATH]
+    });
+    const runtime = await createThreadsRuntime({
+        platform: fakePlatform(), document: fixture.document, window: fixture.window, initialOptions: {}
+    });
+    for (let pass = 0; pass < 3; pass += 1) {
+        runtime.testing.ensureCopyButtonsForBlocks();
+        assert.deepEqual(
+            fixture.actionBar.children.map((node) => fixture.slots.includes(node) ? fixture.slots.indexOf(node) : node.className),
+            [0, 1, 2, 3, 'tm-post-link-tool-button', 'tm-post-copy-tool-button']
+        );
     }
 });
 
@@ -1045,46 +1187,45 @@ test('live option changes remove disabled controls and rebuild only re-enabled c
     assert.equal(intervals.size, 0);
 });
 
-test('structural share locator rejects incomplete and post-unbound icon rows', async () => {
-    const incomplete = createThreadsActionFixture({
-        actionLabels: ['いいね', '返信', '再投稿']
-    });
-    const incompleteRuntime = await createThreadsRuntime({
-        platform: fakePlatform(),
-        document: incomplete.document,
-        window: incomplete.window,
-        initialOptions: {}
-    });
-    incomplete.svgs.forEach((svg) => assert.equal(incompleteRuntime.testing.isShareSvg(svg), false));
-    incompleteRuntime.testing.ensureCopyButtonsForBlocks();
-    assert.equal(incomplete.tools().length, 0);
+test('action rows are confirmed by their own post and classified by label before shape', async () => {
+    const sliceNames = (fixture) => fixture.actionBar.children.map((node) =>
+        fixture.slots.includes(node) ? fixture.slots.indexOf(node) : node.className
+    );
+    const build = async (options, runtimeOptions = {}) => {
+        const fixture = createThreadsActionFixture(options);
+        const runtime = await createThreadsRuntime({
+            platform: fakePlatform(), document: fixture.document, window: fixture.window, initialOptions: {}, ...runtimeOptions
+        });
+        return { fixture, runtime };
+    };
 
+    // Reply and repost labels without share: tools follow repost.
+    for (const labels of [['いいね', '返信', '再投稿'], ['Like', 'Reply', 'Repost', 'Bookmark']]) {
+        const { fixture, runtime } = await build({
+            actionLabels: labels,
+            actionPaths: labels.map((_label, index) => index === 3 ? BOOKMARK_TEST_PATH : '')
+        });
+        fixture.svgs.forEach((svg) => assert.equal(runtime.testing.isShareSvg(svg), false, labels.join()));
+        runtime.testing.ensureCopyButtonsForBlocks();
+        runtime.testing.ensureCopyButtonsForBlocks();
+        const expected = labels.map((_label, index) => index);
+        expected.splice(3, 0, 'tm-post-link-tool-button', 'tm-post-copy-tool-button');
+        assert.deepEqual(sliceNames(fixture), expected, labels.join());
+    }
+
+    // A boundary without a post time only wraps part of the post.
     const wrapped = createThreadsActionFixture();
     const emptyPressableWrapper = {
         tagName: 'DIV',
         parentElement: wrapped.root,
-        getBoundingClientRect: () => ({
-            left: 160,
-            top: 280,
-            width: 400,
-            height: 90,
-            right: 560,
-            bottom: 370
-        }),
-        matches(selector) {
-            return selector.includes('[data-pressable-container]');
-        },
+        getBoundingClientRect: () => ({ left: 160, top: 280, width: 400, height: 90, right: 560, bottom: 370 }),
+        matches(selector) { return selector.includes('[data-pressable-container]'); },
         querySelectorAll() { return []; },
-        closest(selector) {
-            return this.matches(selector) ? this : this.parentElement.closest(selector);
-        }
+        closest(selector) { return this.matches(selector) ? this : this.parentElement.closest(selector); }
     };
     wrapped.actionBar.parentElement = emptyPressableWrapper;
     const wrappedRuntime = await createThreadsRuntime({
-        platform: fakePlatform(),
-        document: wrapped.document,
-        window: wrapped.window,
-        initialOptions: {},
+        platform: fakePlatform(), document: wrapped.document, window: wrapped.window, initialOptions: {},
         message: createUserscriptMessage({ languages: ['ja-JP'] })
     });
     assert.equal(wrappedRuntime.testing.isShareSvg(wrapped.svgs[3]), true);
@@ -1092,110 +1233,246 @@ test('structural share locator rejects incomplete and post-unbound icon rows', a
     assert.equal(wrapped.toolCount('tm-post-link-tool-button'), 1);
     assert.equal(wrapped.toolCount('tm-post-copy-tool-button'), 1);
 
-    const unbound = createThreadsActionFixture({ includePostIdentity: false });
-    const unboundRuntime = await createThreadsRuntime({
-        platform: fakePlatform(),
-        document: unbound.document,
-        window: unbound.window,
-        initialOptions: {}
-    });
-    unbound.svgs.forEach((svg) => assert.equal(unboundRuntime.testing.isShareSvg(svg), false));
-    unboundRuntime.testing.ensureCopyButtonsForBlocks();
-    assert.equal(unbound.tools().length, 0);
+    // No own post time link: nothing is placed.
+    const unbound = await build({ includePostIdentity: false });
+    unbound.fixture.svgs.forEach((svg) => assert.equal(unbound.runtime.testing.isShareSvg(svg), false));
+    unbound.runtime.testing.ensureCopyButtonsForBlocks();
+    assert.equal(unbound.fixture.tools().length, 0);
 
-    const secondaryToolbar = createThreadsActionFixture({
-        actionLabels: ['絞り込み', '並べ替え', '表示切替', '保存']
+    // Unknown labels and unknown shapes: nothing is placed.
+    const unknown = await build({
+        actionLabels: ['Like', 'Comment', 'Boost', 'Bookmark'],
+        actionPaths: ['', '', '', BOOKMARK_TEST_PATH]
     });
-    const primaryControls = Array.from({ length: 4 }, () => ({
-        getBoundingClientRect: () => ({ width: 40, height: 40 })
-    }));
-    const primaryActionBar = {
-        getBoundingClientRect: () => ({
-            left: 180,
-            top: 420,
-            width: 360,
-            height: 48,
-            right: 540,
-            bottom: 468
-        }),
-        querySelectorAll(selector) {
-            return selector === 'button,a,[role="button"]' ? primaryControls : [];
-        }
-    };
-    secondaryToolbar.root.actionBars = [secondaryToolbar.actionBar, primaryActionBar];
-    const secondaryRuntime = await createThreadsRuntime({
-        platform: fakePlatform(),
-        document: secondaryToolbar.document,
-        window: secondaryToolbar.window,
-        initialOptions: {}
-    });
-    secondaryToolbar.svgs.forEach((svg) => assert.equal(secondaryRuntime.testing.isShareSvg(svg), false));
-    secondaryRuntime.testing.ensureCopyButtonsForBlocks();
-    assert.equal(secondaryToolbar.tools().length, 0);
+    unknown.fixture.svgs.forEach((svg) => assert.equal(unknown.runtime.testing.isShareSvg(svg), false));
+    unknown.runtime.testing.ensureCopyButtonsForBlocks();
+    assert.equal(unknown.fixture.tools().length, 0);
 
-    const primaryNonShare = createThreadsActionFixture({
-        actionLabels: ['Like', 'Reply', 'Repost', 'Bookmark'],
-        actionPaths: ['', '', '', 'M4 3H20V22L12 17L4 22Z']
-    });
-    const primaryNonShareRuntime = await createThreadsRuntime({
-        platform: fakePlatform(),
-        document: primaryNonShare.document,
-        window: primaryNonShare.window,
-        initialOptions: {}
-    });
-    assert.equal(primaryNonShareRuntime.testing.isShareSvg(primaryNonShare.svgs[3]), false);
-    primaryNonShareRuntime.testing.ensureCopyButtonsForBlocks();
-    assert.equal(primaryNonShare.tools().length, 0);
-
-    const pathlessNonShare = createThreadsActionFixture({
-        actionLabels: ['Like', 'Reply', 'Repost', 'Bookmark'],
-        actionPaths: ['', '', '', '']
-    });
-    const pathlessNonShareRuntime = await createThreadsRuntime({
-        platform: fakePlatform(),
-        document: pathlessNonShare.document,
-        window: pathlessNonShare.window,
-        initialOptions: {}
-    });
-    assert.equal(pathlessNonShareRuntime.testing.isShareSvg(pathlessNonShare.svgs[3]), false);
-    pathlessNonShareRuntime.testing.ensureCopyButtonsForBlocks();
-    assert.equal(pathlessNonShare.tools().length, 0);
-
-    const flexibleActionRow = createThreadsActionFixture({
+    // A smaller row whose share has no label is found by its glyph.
+    const flexible = await build({
         actionLabels: ['いいね', '返信', '再投稿', '保存', null],
-        actionPaths: ['', '', '', 'M4 3H20V22L12 17L4 22Z', THREADS_SHARE_GLYPH_TEST_PATH],
+        actionPaths: ['', '', '', BOOKMARK_TEST_PATH, THREADS_SHARE_GLYPH_TEST_PATH],
         actionBarWidth: 176,
         actionSlotSize: 28,
         actionSlotStep: 32
-    });
-    const flexibleActionRowRuntime = await createThreadsRuntime({
-        platform: fakePlatform(),
-        document: flexibleActionRow.document,
-        window: flexibleActionRow.window,
-        initialOptions: {},
-        message: createUserscriptMessage({ languages: ['ja-JP'] })
-    });
-    assert.equal(flexibleActionRowRuntime.testing.isShareSvg(flexibleActionRow.svgs[3]), false);
-    assert.equal(flexibleActionRowRuntime.testing.isShareSvg(flexibleActionRow.svgs[4]), true);
-    flexibleActionRowRuntime.testing.ensureCopyButtonsForBlocks();
-    assert.equal(flexibleActionRow.toolCount('tm-post-link-tool-button'), 1);
-    assert.equal(flexibleActionRow.toolCount('tm-post-copy-tool-button'), 1);
+    }, { message: createUserscriptMessage({ languages: ['ja-JP'] }) });
+    assert.equal(flexible.runtime.testing.isShareSvg(flexible.fixture.svgs[3]), false);
+    assert.equal(flexible.runtime.testing.isShareSvg(flexible.fixture.svgs[4]), true);
+    flexible.runtime.testing.ensureCopyButtonsForBlocks();
+    assert.deepEqual(sliceNames(flexible.fixture), [0, 1, 2, 3, 4, 'tm-post-link-tool-button', 'tm-post-copy-tool-button']);
 
-    const labelledShare = (label) => ({
+    // Labels are matched whole; an injected tool is never a native action.
+    const labelled = (label) => ({
         tagName: 'svg',
         parentElement: null,
         getAttribute(name) { return name === 'aria-label' ? label : null; },
         querySelector() { return null; }
     });
-    assert.equal(unboundRuntime.testing.isShareSvg(labelledShare('Share')), true);
-    assert.equal(unboundRuntime.testing.isShareSvg(labelledShare('分享')), true);
-    assert.equal(unboundRuntime.testing.isShareSvg(labelledShare('Repost')), false);
-    assert.equal(unboundRuntime.testing.isShareSvg({
-        ...labelledShare('Share'),
+    const classify = unbound.runtime.testing.classifyActionIcon;
+    assert.equal(classify(labelled('Share')), 'share');
+    assert.equal(classify(labelled('分享')), 'share');
+    assert.equal(classify(labelled('Repost')), 'repost');
+    assert.equal(classify(labelled('轉發')), 'repost');
+    assert.equal(classify(labelled('回覆')), 'reply');
+    // After the viewer replies, the same control is labelled "已回覆".
+    for (const label of ['已回覆', '已回复', 'Replied', '返信済み', '답글을 달았습니다']) {
+        assert.equal(classify(labelled(label)), 'reply', label);
+    }
+    assert.equal(classify(labelled('Shared with close friends')), '');
+    assert.equal(classify(labelled('Like')), '');
+    assert.equal(classify({
+        ...labelled('Share'),
+        closest(selector) { return selector.includes('.tm-post-copy-tool-button') ? {} : null; }
+    }), '');
+    // A label on its own does not confirm a share slot without its post.
+    assert.equal(unbound.runtime.testing.isShareSvg(labelled('Share')), false);
+});
+
+test('a share press counts only on the confirmed share slot and names that slot post', async () => {
+    const fixture = createThreadsActionFixture({ actionLabels: ['Like', 'Reply', 'Repost', 'Share'], postId: 'SHARE_POST' });
+    const runtime = await createThreadsRuntime({
+        platform: fakePlatform(), document: fixture.document, window: fixture.window, initialOptions: {}
+    });
+    const find = runtime.testing.findShareActionFromEvent;
+    for (const target of [fixture.slots[3], fixture.svgs[3]]) {
+        const found = find({ target, composedPath: () => [target, fixture.actionBar, fixture.root] });
+        assert.equal(found?.share, fixture.slots[3]);
+        assert.equal(found?.postInfo?.postId, 'SHARE_POST');
+    }
+    assert.equal(find({ target: fixture.slots[1], composedPath: () => [fixture.slots[1]] }), null);
+
+    const unbound = createThreadsActionFixture({ actionLabels: ['Like', 'Reply', 'Repost', 'Share'], includePostIdentity: false });
+    const unboundRuntime = await createThreadsRuntime({
+        platform: fakePlatform(), document: unbound.document, window: unbound.window, initialOptions: {}
+    });
+    assert.equal(unboundRuntime.testing.findShareActionFromEvent({ target: unbound.slots[3], composedPath: () => [unbound.slots[3]] }), null);
+});
+
+test('tools placed before the share slot could be read move to it, and the post page drops its empty fallback bar', async (t) => {
+    const previousLocation = globalThis.location;
+    globalThis.location = { href: 'https://www.threads.com/@author/post/POST_1' };
+    t.after(() => {
+        if (previousLocation === undefined) delete globalThis.location;
+        else globalThis.location = previousLocation;
+    });
+    const fixture = createThreadsActionFixture({ actionLabels: ['Like', 'Reply', 'Repost', 'Share'] });
+    const runtime = await createThreadsRuntime({
+        platform: fakePlatform(), document: fixture.document, window: fixture.window, initialOptions: {}
+    });
+    const order = () => fixture.actionBar.children.map((node) => fixture.slots.includes(node) ? fixture.slots.indexOf(node) : node.className);
+    const zero = () => ({ left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0 });
+    const slotRects = fixture.slots.map((slot) => slot.getBoundingClientRect);
+
+    // Share not laid out yet: tools follow repost, on the post page too.
+    fixture.slots[3].getBoundingClientRect = zero;
+    runtime.testing.ensureCopyButtonsForBlocks();
+    runtime.testing.ensureDetailButton();
+    assert.deepEqual(order(), [0, 1, 2, 'tm-post-link-tool-button', 'tm-post-copy-tool-button', 'tm-post-media-tool-button', 3]);
+    // Once share can be read every tool moves after it and stays there; the
+    // picker's cached anchor never pulls them back.
+    fixture.slots[3].getBoundingClientRect = slotRects[3];
+    for (let pass = 0; pass < 3; pass += 1) {
+        runtime.testing.ensureCopyButtonsForBlocks();
+        runtime.testing.ensureDetailButton();
+        assert.deepEqual(order(), [0, 1, 2, 3, 'tm-post-link-tool-button', 'tm-post-copy-tool-button', 'tm-post-media-tool-button'], `pass ${pass}`);
+    }
+
+    // No row on the first post-page pass: the picker gets its own bar, which
+    // is removed once the row can be read.
+    const second = createThreadsActionFixture({ actionLabels: ['Like', 'Reply', 'Repost', 'Share'] });
+    const secondRuntime = await createThreadsRuntime({
+        platform: fakePlatform(), document: second.document, window: second.window, initialOptions: {}
+    });
+    const secondRects = second.slots.map((slot) => slot.getBoundingClientRect);
+    second.slots.forEach((slot) => { slot.getBoundingClientRect = zero; });
+    secondRuntime.testing.ensureDetailButton();
+    const bar = second.root.children.find((child) => child.className === 'tm-post-media-tool-fallback');
+    assert.ok(bar);
+    assert.deepEqual(bar.children.map((child) => child.className), ['tm-post-media-tool-button']);
+    second.slots.forEach((slot, index) => { slot.getBoundingClientRect = secondRects[index]; });
+    secondRuntime.testing.ensureCopyButtonsForBlocks();
+    secondRuntime.testing.ensureDetailButton();
+    assert.deepEqual(
+        second.actionBar.children.map((node) => second.slots.includes(node) ? second.slots.indexOf(node) : node.className),
+        [0, 1, 2, 3, 'tm-post-link-tool-button', 'tm-post-copy-tool-button', 'tm-post-media-tool-button']
+    );
+    assert.equal(second.root.children.some((child) => child.className === 'tm-post-media-tool-fallback'), false);
+});
+
+test('rows without any share icon settle after their first placement', async () => {
+    const fixture = createThreadsActionFixture({
+        actionLabels: [null, null, null],
+        actionPaths: [LIKE_TEST_PATH, THREADS_REPLY_GLYPH_TEST_PATH, BOOKMARK_TEST_PATH]
+    });
+    const runtime = await createThreadsRuntime({
+        platform: fakePlatform(), document: fixture.document, window: fixture.window, initialOptions: {}
+    });
+    let styleReads = 0;
+    const getComputedStyle = fixture.window.getComputedStyle;
+    fixture.window.getComputedStyle = (node) => { styleReads += 1; return getComputedStyle(node); };
+    runtime.testing.ensureCopyButtonsForBlocks();
+    assert.equal(fixture.toolCount('tm-post-link-tool-button'), 1);
+    styleReads = 0;
+    runtime.testing.ensureCopyButtonsForBlocks();
+    assert.equal(styleReads, 0);
+    assert.equal(fixture.toolCount('tm-post-link-tool-button'), 1);
+
+    // A large share control on an embedded card is not this row's share, so
+    // it does not keep the row from settling.
+    const carded = createThreadsActionFixture({
+        actionLabels: [null, null, null],
+        actionPaths: [LIKE_TEST_PATH, THREADS_REPLY_GLYPH_TEST_PATH, BOOKMARK_TEST_PATH]
+    });
+    const big = () => ({ left: 140, top: 160, width: 220, height: 100, right: 360, bottom: 260 });
+    const isButtonSelector = (selector) => String(selector).split(',')
+        .map((part) => part.trim())
+        .some((part) => part === 'button' || part.startsWith('button['));
+    const cardWrap = {
+        tagName: 'DIV', className: '', parentElement: carded.root, isConnected: true,
+        getBoundingClientRect: big, matches() { return false; },
+        closest(selector) { return String(selector).includes('article') ? carded.root : null; },
+        contains(candidate) { for (let node = candidate; node; node = node.parentElement) if (node === this) return true; return false; }
+    };
+    const card = {
+        tagName: 'BUTTON', className: '', parentElement: cardWrap, isConnected: true,
+        getBoundingClientRect: big, getAttribute() { return null; },
+        matches(selector) { return isButtonSelector(selector); },
+        closest(selector) { return isButtonSelector(selector) ? this : cardWrap.closest(selector); },
+        querySelector() { return null; }, querySelectorAll() { return []; }
+    };
+    const cardShare = {
+        tagName: 'svg', parentElement: card, isConnected: true,
+        getAttribute(name) { return name === 'aria-label' ? 'Share' : null; },
+        matches() { return false; },
         closest(selector) {
-            return selector.includes('.tm-post-copy-tool-button') ? {} : null;
-        }
-    }), false);
+            if (isButtonSelector(selector)) return card;
+            return String(selector).includes('article') ? carded.root : null;
+        },
+        querySelector() { return null; }, querySelectorAll() { return []; }
+    };
+    carded.svgs.push(cardShare);
+    const cardedRuntime = await createThreadsRuntime({
+        platform: fakePlatform(), document: carded.document, window: carded.window, initialOptions: {}
+    });
+    let cardedReads = 0;
+    const cardedStyle = carded.window.getComputedStyle;
+    carded.window.getComputedStyle = (node) => { cardedReads += 1; return cardedStyle(node); };
+    cardedRuntime.testing.ensureCopyButtonsForBlocks();
+    assert.deepEqual(
+        carded.actionBar.children.map((node) => carded.slots.includes(node) ? carded.slots.indexOf(node) : node.className),
+        [0, 1, 'tm-post-link-tool-button', 'tm-post-copy-tool-button', 2]
+    );
+    cardedReads = 0;
+    cardedRuntime.testing.ensureCopyButtonsForBlocks();
+    assert.equal(cardedReads, 0);
+});
+
+test('top-level post blocks count only blocks inside the node', async () => {
+    // Minimal element tree: pressable blocks, time links and wrappers.
+    const make = (tag, { pressable = false, href = null } = {}, children = []) => {
+        const node = {
+            tagName: tag.toUpperCase(), parentElement: null, children, pressable, href,
+            matches(selector) {
+                return (selector.includes('[data-pressable-container]') && this.pressable) ||
+                    (selector.includes('a[href*="/post/"]') && this.tagName === 'A' && Boolean(this.href)) ||
+                    selector === this.tagName.toLowerCase();
+            },
+            closest(selector) {
+                for (let current = this; current; current = current.parentElement) {
+                    if (current.matches(selector)) return current;
+                }
+                return null;
+            },
+            contains(candidate) {
+                for (let current = candidate; current; current = current.parentElement) if (current === this) return true;
+                return false;
+            },
+            querySelectorAll(selector) {
+                const found = [];
+                const walk = (parent) => parent.children.forEach((child) => {
+                    if (child.matches(selector)) found.push(child);
+                    walk(child);
+                });
+                walk(this);
+                return found;
+            },
+            querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
+        };
+        children.forEach((child) => { child.parentElement = node; });
+        return node;
+    };
+    const timeLink = (id) => make('a', { href: `https://www.threads.com/@author/post/${id}` }, [make('time')]);
+    const quote = make('div', { pressable: true }, [timeLink('QUOTED')]);
+    const wrapper = make('div', {}, [timeLink('MAIN'), quote]);
+    const post = make('div', { pressable: true }, [wrapper]);
+    const reply = make('div', { pressable: true }, [timeLink('REPLY')]);
+    const thread = make('div', {}, [post, reply]);
+
+    const runtime = await createThreadsRuntime({ platform: fakePlatform() });
+    const count = runtime.testing.countTopLevelPostBlocks;
+    assert.equal(count(wrapper), 1, 'a wrapper inside a post with its quote holds one block');
+    assert.equal(count(post), 1, 'a post with a nested quote is one block');
+    assert.equal(count(thread), 2, 'a thread holding a post and its reply holds two blocks');
 });
 
 test('one native share control with multiple SVGs is counted as one injection point', async () => {
@@ -1309,6 +1586,65 @@ test('Chrome-compatible default messages still inject structurally located tools
         fixture.tools().map((tool) => tool.title),
         [ZH.copyCleanLink, ZH.copyPostText]
     );
+});
+
+test('posts that already carry attached tools skip share re-detection until they detach or the layout resizes', async () => {
+    const fixture = createThreadsActionFixture();
+    const runtime = await createThreadsRuntime({
+        platform: fakePlatform(),
+        document: fixture.document,
+        window: fixture.window,
+        initialOptions: {}
+    });
+    let styleReads = 0;
+    let rowScans = 0;
+    const getComputedStyle = fixture.window.getComputedStyle;
+    fixture.window.getComputedStyle = (node) => {
+        styleReads += 1;
+        return getComputedStyle(node);
+    };
+    const rootQuerySelectorAll = fixture.root.querySelectorAll;
+    fixture.root.querySelectorAll = function (selector) {
+        if (selector === 'svg') rowScans += 1;
+        return rootQuerySelectorAll.call(this, selector);
+    };
+    const resetCounts = () => { styleReads = 0; rowScans = 0; };
+
+    runtime.testing.ensureCopyButtonsForBlocks();
+    assert.ok(styleReads > 0 && rowScans > 0, 'the first pass runs structural detection');
+    const [linkButton, copyButton] = fixture.tools();
+
+    resetCounts();
+    runtime.testing.ensureCopyButtonsForBlocks();
+    assert.equal(styleReads, 0);
+    assert.equal(rowScans, 0);
+    assert.deepEqual(fixture.tools(), [linkButton, copyButton]);
+
+    // Threads re-rendering the row drops the tool: detection runs again and repairs it.
+    linkButton.remove();
+    resetCounts();
+    runtime.testing.ensureCopyButtonsForBlocks();
+    assert.ok(styleReads > 0);
+    assert.equal(fixture.toolCount('tm-post-link-tool-button'), 1);
+    assert.equal(fixture.toolCount('tm-post-copy-tool-button'), 1);
+    assert.equal(fixture.tools()[1], copyButton);
+
+    // A resize refresh re-detects every slot even when its tools are attached.
+    resetCounts();
+    runtime.testing.ensureCopyButtonsForBlocks({ fullScan: true });
+    assert.ok(styleReads > 0 && rowScans > 0);
+    assert.equal(fixture.toolCount('tm-post-link-tool-button'), 1);
+    assert.equal(fixture.toolCount('tm-post-copy-tool-button'), 1);
+
+    // A hidden row is not settled; its tools are removed like before.
+    const slotRects = fixture.slots.map((slot) => slot.getBoundingClientRect);
+    fixture.slots.forEach((slot) => {
+        slot.getBoundingClientRect = () => ({ left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0 });
+    });
+    runtime.testing.ensureCopyButtonsForBlocks();
+    assert.equal(fixture.toolCount('tm-post-link-tool-button'), 0);
+    assert.equal(fixture.toolCount('tm-post-copy-tool-button'), 0);
+    fixture.slots.forEach((slot, index) => { slot.getBoundingClientRect = slotRects[index]; });
 });
 
 test('post text boundary stops before Threads music lyrics', async () => {
@@ -1627,6 +1963,115 @@ test('unanchored post lookup rejects a permalink owned by a nested boundary', as
     assert.equal(runtime.testing.findBestPostInfoInNode(root, element), null);
 });
 
+test('a source credit overlaid on reused media never replaces the post permalink', async (t) => {
+    const previousLocation = globalThis.location;
+    globalThis.location = { href: 'https://www.threads.com/@author/post/POST_1' };
+    t.after(() => {
+        if (previousLocation === undefined) delete globalThis.location;
+        else globalThis.location = previousLocation;
+    });
+    const buildFixture = ({ creditOverMedia }) => {
+        const fixture = createThreadsActionFixture({ actionLabels: ['讚', '回覆', '轉發', '分享', '儲存'] });
+        Object.assign(fixture.window, { setTimeout: () => 0, clearTimeout() {} });
+        const box =(left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height });
+        // The video spans the post body; Threads draws the source author's
+        // name, linking to the source post, in its corner near the actions.
+        const video = { tagName: 'VIDEO', getBoundingClientRect: () => creditOverMedia ? box(160, 140, 480, 150) : box(160, 500, 480, 150) };
+        const mediaBox = {
+            tagName: 'DIV',
+            parentElement: fixture.root,
+            matches() { return false; },
+            querySelectorAll(selector) { return selector === 'video, img' ? [video] : []; }
+        };
+        const creditLink = {
+            tagName: 'A',
+            href: 'https://www.threads.com/@source/post/SOURCE_1',
+            parentElement: mediaBox,
+            matches(selector) { return selector?.includes?.('a[href*="/post/"]'); },
+            closest(selector) { return selector?.includes?.('article') ? fixture.root : null; },
+            contains(candidate) { return candidate === this; },
+            querySelector() { return null; },
+            getBoundingClientRect: () => box(380, 262, 40, 18)
+        };
+        const rootQuery = fixture.root.querySelectorAll.bind(fixture.root);
+        fixture.root.querySelectorAll = (selector) => selector?.includes?.('a[href*="/post/"]')
+            ? [...rootQuery(selector), creditLink]
+            : rootQuery(selector);
+        return fixture;
+    };
+
+    const clipboard = [];
+    const fixture = buildFixture({ creditOverMedia: true });
+    const runtime = await createThreadsRuntime({
+        platform: { ...fakePlatform(), async writeClipboard(value) { clipboard.push(value); return true; } },
+        document: fixture.document,
+        window: fixture.window,
+        initialOptions: {}
+    });
+    for (let pass = 0; pass < 2; pass += 1) {
+        runtime.testing.ensureCopyButtonsForBlocks();
+        runtime.testing.ensureDetailButton();
+    }
+    assert.deepEqual(
+        fixture.actionBar.children.map((node) => node.className || node.ariaLabel),
+        ['讚', '回覆', '轉發', '分享', 'tm-post-link-tool-button', 'tm-post-copy-tool-button', 'tm-post-media-tool-button', '儲存']
+    );
+    assert.equal(runtime.testing.findBestPostInfoInNode(fixture.root, fixture.slots[3], true).postId, 'POST_1');
+    const token = runtime.testing.createUserActivationToken({ isTrusted: true, type: 'click', detail: 1 }, { isActive: true });
+    assert.equal(await runtime.testing.copyPostBlockCleanLink(fixture.root, fixture.slots[3], token), true);
+    assert.deepEqual(clipboard, ['https://www.threads.com/@author/post/POST_1']);
+
+    // An ordinary post link outside the media keeps its existing meaning.
+    const plain = buildFixture({ creditOverMedia: false });
+    const plainRuntime = await createThreadsRuntime({ platform: fakePlatform(), document: plain.document, window: plain.window });
+    assert.equal(plainRuntime.testing.findBestPostInfoInNode(plain.root, plain.slots[3], true).postId, 'SOURCE_1');
+});
+
+test('the media credit check measures a link once per pass and never keeps an answer for good', async (t) => {
+    const previousLocation = globalThis.location;
+    globalThis.location = { href: 'https://www.threads.com/@author/post/POST_1' };
+    t.after(() => {
+        if (previousLocation === undefined) delete globalThis.location;
+        else globalThis.location = previousLocation;
+    });
+    let now = 1_000_000;
+    t.mock.method(Date, 'now', () => now);
+    const layout = { creditOverMedia: true };
+    let creditMeasurements = 0;
+    const fixture = createThreadsActionFixture({ actionLabels: ['讚', '回覆', '轉發', '分享', '儲存'] });
+    Object.assign(fixture.window, { setTimeout: () => 0, clearTimeout() {} });
+    const box = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height });
+    const video = { tagName: 'VIDEO', getBoundingClientRect: () => layout.creditOverMedia ? box(160, 140, 480, 150) : box(160, 500, 480, 150) };
+    const mediaBox = {
+        tagName: 'DIV', parentElement: fixture.root, matches() { return false; },
+        querySelectorAll(selector) { return selector === 'video, img' ? [video] : []; }
+    };
+    const creditLink = {
+        tagName: 'A', href: 'https://www.threads.com/@source/post/SOURCE_1', parentElement: mediaBox,
+        matches(selector) { return selector?.includes?.('a[href*="/post/"]'); },
+        closest(selector) { return selector?.includes?.('article') ? fixture.root : null; },
+        contains(candidate) { return candidate === this; },
+        querySelector() { return null; },
+        getBoundingClientRect: () => { creditMeasurements += 1; return box(380, 262, 40, 18); }
+    };
+    const rootQuery = fixture.root.querySelectorAll.bind(fixture.root);
+    fixture.root.querySelectorAll = (selector) => selector?.includes?.('a[href*="/post/"]')
+        ? [...rootQuery(selector), creditLink]
+        : rootQuery(selector);
+    const runtime = await createThreadsRuntime({ platform: fakePlatform(), document: fixture.document, window: fixture.window });
+
+    for (let call = 0; call < 5; call += 1) {
+        assert.equal(runtime.testing.findBestPostInfoInNode(fixture.root, fixture.slots[3], true).postId, 'POST_1');
+    }
+    assert.equal(creditMeasurements, 1);
+
+    // Once the layout settles with the link outside the media, a later check
+    // sees an ordinary post link again.
+    layout.creditOverMedia = false;
+    now += 1500;
+    assert.equal(runtime.testing.findBestPostInfoInNode(fixture.root, fixture.slots[3], true).postId, 'SOURCE_1');
+});
+
 test('runtime has explicit single-start, idempotent stop and immutable option updates', async () => {
     const runtime = await createThreadsRuntime({ platform: fakePlatform(), initialOptions: {} });
     assert.equal(await runtime.start(), true);
@@ -1913,7 +2358,8 @@ test('performance counters prove filtered mutation refresh, one parse, post-boun
     assert.equal(await runtime.start(), true);
     let snapshot = runtime.testing.getPerformanceSnapshot();
     assert.equal(snapshot.fullRefreshes, 0);
-    assert.equal(snapshot.activeIntervalCount, 2);
+    // Only the configurable background full scan is timed.
+    assert.equal(snapshot.activeIntervalCount, 1);
     assert.equal(snapshot.observerActive, true);
 
     const pluginNode = {
@@ -1940,13 +2386,45 @@ test('performance counters prove filtered mutation refresh, one parse, post-boun
     assert.equal(snapshot.observerCallbacks, 2);
     assert.equal(timeouts.size, pendingBefore);
 
-    const pageNode = { nodeType: 1, matches() { return false; } };
-    observerCallback([{ type: 'childList', addedNodes: [pageNode], removedNodes: [] }]);
-    const queuedRefresh = [...timeouts.values()].find(Boolean);
-    queuedRefresh();
+    // Text and text-only elements (counters, tooltips, captions) cannot add posts,
+    // controls or media, and a src change on a non-media element is irrelevant.
+    const textOnlyNode = { nodeType: 1, matches() { return false; }, querySelector() { return null; } };
+    const nonMediaTarget = { nodeType: 1, matches() { return false; }, closest() { return null; } };
+    observerCallback([
+        { type: 'childList', target: textOnlyNode, addedNodes: [{ nodeType: 3, parentElement: textOnlyNode }], removedNodes: [] },
+        { type: 'childList', target: textOnlyNode, addedNodes: [textOnlyNode], removedNodes: [textOnlyNode] },
+        { type: 'attributes', target: nonMediaTarget, addedNodes: [], removedNodes: [] }
+    ]);
+    assert.equal(timeouts.size, pendingBefore);
+
+    const runQueuedRefresh = (mutations) => {
+        const timersBefore = new Set(timeouts.keys());
+        observerCallback(mutations);
+        const queued = [...timeouts.keys()].filter((id) => !timersBefore.has(id));
+        assert.equal(queued.length, 1, 'one coalesced refresh is queued');
+        const callback = timeouts.get(queued[0]);
+        timeouts.delete(queued[0]);
+        callback();
+    };
+    const mediaTarget = {
+        nodeType: 1,
+        matches(selector) { return selector === 'img,video,source'; },
+        closest() { return null; }
+    };
+    runQueuedRefresh([{ type: 'attributes', target: mediaTarget, addedNodes: [], removedNodes: [] }]);
     snapshot = runtime.testing.getPerformanceSnapshot();
-    assert.equal(snapshot.observerCallbacks, 3);
+    assert.equal(snapshot.observerCallbacks, 4);
     assert.equal(snapshot.fullRefreshes, 1);
+
+    const pageNode = {
+        nodeType: 1,
+        matches() { return false; },
+        querySelector(selector) { return selector.includes('svg') ? {} : null; }
+    };
+    runQueuedRefresh([{ type: 'childList', addedNodes: [pageNode], removedNodes: [] }]);
+    snapshot = runtime.testing.getPerformanceSnapshot();
+    assert.equal(snapshot.observerCallbacks, 5);
+    assert.equal(snapshot.fullRefreshes, 2);
 
     // Timed scans pause while the media dialog is open and resume once it closes.
     const fakeModal = { dataset: { tmHidden: '0' } };
@@ -1954,14 +2432,35 @@ test('performance counters prove filtered mutation refresh, one parse, post-boun
     document.getElementById = (id) => (id === 'tm-post-media-modal' ? fakeModal : null);
     for (const tick of intervals.values()) tick();
     snapshot = runtime.testing.getPerformanceSnapshot();
-    assert.equal(snapshot.fullRefreshes, 1);
-    assert.equal(snapshot.pausedPeriodicRefreshes, 2);
+    assert.equal(snapshot.fullRefreshes, 2);
+    assert.equal(snapshot.pausedPeriodicRefreshes, 1);
     fakeModal.dataset.tmHidden = '1';
     for (const tick of intervals.values()) tick();
     snapshot = runtime.testing.getPerformanceSnapshot();
     assert.equal(snapshot.fullRefreshes, 3);
-    assert.equal(snapshot.pausedPeriodicRefreshes, 2);
+    assert.equal(snapshot.pausedPeriodicRefreshes, 1);
     document.getElementById = originalGetElementById;
+
+    // A hidden tab defers timed and mutation-driven refreshes, then catches up once visible.
+    document.visibilityState = 'hidden';
+    for (const tick of intervals.values()) tick();
+    runQueuedRefresh([{ type: 'childList', addedNodes: [pageNode], removedNodes: [] }]);
+    snapshot = runtime.testing.getPerformanceSnapshot();
+    assert.equal(snapshot.fullRefreshes, 3);
+    assert.equal(snapshot.hiddenDeferredRefreshes, 2);
+    document.visibilityState = 'visible';
+    const timersBeforeVisible = new Set(timeouts.keys());
+    listeners.get('document:visibilitychange')();
+    const catchUp = [...timeouts.keys()].filter((id) => !timersBeforeVisible.has(id));
+    assert.equal(catchUp.length, 1);
+    timeouts.get(catchUp[0])();
+    timeouts.delete(catchUp[0]);
+    snapshot = runtime.testing.getPerformanceSnapshot();
+    assert.equal(snapshot.fullRefreshes, 4);
+    assert.equal(snapshot.hiddenDeferredRefreshes, 2);
+    listeners.get('document:visibilitychange')();
+    assert.equal([...timeouts.keys()].filter((id) => !timersBeforeVisible.has(id)).length, 0,
+        'a visible tab with nothing deferred does not queue another refresh');
 
     runtime.testing.extractVideoUrlsFromText(JSON.stringify({
         post: {
@@ -2199,6 +2698,15 @@ test('Chrome capture ingestion requires the current route generation before writ
         runtime.testing.getPerformanceSnapshot().structuredRouteRecordCount,
         MAX_STRUCTURED_RECORDS_PER_ROUTE
     );
+    // Over the limit, the oldest post goes as a whole: a post that lost its
+    // first slots would name downloads after the wrong carousel positions.
+    assert.equal(runtime.ingestCapturedMedia([1, 2, 3].map((index) => ({
+        type: 'image',
+        url: `https://scontent.cdninstagram.com/newer-${index}.jpg`,
+        postId: 'POST_2'
+    })), globalThis.location.href, currentGeneration), true);
+    assert.equal(runtime.testing.getPerformanceSnapshot().structuredRouteCacheEntries, 1);
+    assert.equal(runtime.testing.getPerformanceSnapshot().structuredRouteRecordCount, 3);
     await runtime.stop();
     assert.equal(runtime.ingestCapturedMedia(records, globalThis.location.href, currentGeneration), false);
 });
@@ -2447,4 +2955,124 @@ test('multi-video posts resolve by poster overlap on the page and by slide order
     assert.equal(runtime.testing.resolveVideoUrl(inViewer(element('VIDEO', 900, {
         src: 'blob:https://www.threads.com/x', parentElement: unrelatedSlot
     }))), null);
+
+    // Threads may mount the poster many wrappers away from its player, past
+    // wrappers whose only image is another slide beside the player.
+    const wrapperChain = (video, levels) => {
+        let child = video;
+        return levels.map(({ images = [], boundary = false }) => {
+            const wrapper = {
+                parentElement: null,
+                matches(selector) { return boundary && selector.includes('[data-pressable-container]'); },
+                querySelectorAll(selector) { return selector === 'img' ? images : []; }
+            };
+            child.parentElement = wrapper;
+            child = wrapper;
+            return wrapper;
+        });
+    };
+    const besidePhoto = inViewer(img('photo-first', 0));
+    const deepVideo = inViewer(element('VIDEO', 900, { src: 'blob:https://www.threads.com/deep' }));
+    wrapperChain(deepVideo, [
+        {}, {}, { images: [besidePhoto] }, {}, {}, {}, {}, {},
+        { images: [besidePhoto, inViewer(img('poster-b', 900))] }
+    ]);
+    assert.equal(runtime.testing.resolveVideoUrl(deepVideo), videoUrl('b'));
+
+    // The search stops at the player's own post: a covering image outside
+    // it belongs to something else.
+    const fencedVideo = inViewer(element('VIDEO', 900, { src: 'blob:https://www.threads.com/fenced' }));
+    wrapperChain(fencedVideo, [
+        {}, { boundary: true }, { images: [inViewer(img('poster-b', 900))] }
+    ]);
+    assert.equal(runtime.testing.resolveVideoUrl(fencedVideo), null);
+});
+
+test('downloads are named by carousel position, and by the download counter only when it is unknown', async (t) => {
+    const previousLocation = globalThis.location;
+    globalThis.location = { href: 'https://www.threads.com/@author/post/POST_SLOTS' };
+    t.after(() => {
+        if (previousLocation === undefined) delete globalThis.location;
+        else globalThis.location = previousLocation;
+    });
+    const names = [];
+    const platform = {
+        ...fakePlatform(),
+        downloadMedia(details) {
+            names.push(details.name);
+            queueMicrotask(() => details.onload());
+            return { abort() {} };
+        }
+    };
+    const document = {
+        body: null,
+        documentElement: {},
+        scripts: [],
+        addEventListener() {},
+        removeEventListener() {},
+        getElementById() { return null; },
+        querySelector() { return null; },
+        querySelectorAll() { return []; }
+    };
+    const window = {
+        addEventListener() {},
+        removeEventListener() {},
+        setTimeout() { return 1; },
+        setInterval() { return 1; },
+        clearTimeout() {},
+        clearInterval() {},
+        cancelAnimationFrame() {},
+        getComputedStyle() { return { display: 'block', visibility: 'visible' }; }
+    };
+    const runtime = await createThreadsRuntime({ platform, captureSource: null, document, window, initialOptions: {} });
+    // The API names a regional host; the page shows the same asset from the
+    // generic CDN at another size.
+    const asset = (id) => `/v/t51.2885-15/${id}_18000000000000000_${id}00_n.jpg`;
+    const apiImage = (id) => `https://scontent-tpe1-1.cdninstagram.com${asset(id)}?stp=dst-jpg_e35_tt6`;
+    const pageImage = (id) => `https://scontent.cdninstagram.com${asset(id)}?stp=dst-jpg_s640x640`;
+    const video = 'https://video.cdninstagram.com/o1/v/clip.mp4';
+    runtime.testing.extractVideoUrlsFromText(JSON.stringify({
+        code: 'POST_SLOTS',
+        carousel_media: [
+            { image_versions2: { candidates: [{ url: apiImage(101) }] } },
+            { image_versions2: { candidates: [{ url: apiImage(102) }] } },
+            { image_versions2: { candidates: [{ url: apiImage(103) }] }, video_versions: [{ url: video }] },
+            { image_versions2: { candidates: [{ url: apiImage(101) }] } },
+            { image_versions2: { candidates: [{ url: apiImage(105) }] } }
+        ]
+    }));
+    const postInfo = (postId) => ({
+        author: 'author', postId,
+        postUrl: `https://www.threads.com/@author/post/${postId}`,
+        createdAt: new Date('2026-12-06T01:02:03Z')
+    });
+    const download = (item) => runtime.testing.downloadItem(
+        { postInfo: postInfo('POST_SLOTS'), ...item },
+        runtime.testing.createUserActivationToken({ isTrusted: true, type: 'click', detail: 1 }, { isActive: true })
+    );
+    const prefix = 'author_20261206-010203Z_POST_SLOTS_';
+
+    // A hover download looks its media up among the post's slots.
+    assert.equal(await download({ type: 'image', url: pageImage(105) }), true);
+    assert.equal(await download({ type: 'video', url: video }), true);
+    assert.equal(await download({ type: 'image', url: pageImage(102) }), true);
+    // The picker already knows each slot's position, repeats included.
+    assert.equal(await download({ type: 'image', url: apiImage(101), slotPosition: 4 }), true);
+    assert.deepEqual(names, [`${prefix}photo_05.jpg`, `${prefix}video_03.mp4`, `${prefix}photo_02.jpg`, `${prefix}photo_04.jpg`]);
+
+    // Media in two slots and media no slot holds keep the per-post download
+    // counter, counting on after the last slot so no position is repeated.
+    // Posts without structured data count from one.
+    names.length = 0;
+    assert.equal(await download({ type: 'image', url: pageImage(101) }), true);
+    assert.equal(await download({ type: 'image', url: pageImage(999) }), true);
+    assert.equal(await runtime.testing.downloadItem(
+        { type: 'image', url: pageImage(102), postInfo: postInfo('POST_OTHER') },
+        runtime.testing.createUserActivationToken({ isTrusted: true, type: 'click', detail: 1 }, { isActive: true })
+    ), true);
+    assert.deepEqual(names, [
+        `${prefix}photo_06.jpg`,
+        `${prefix}photo_07.jpg`,
+        'author_20261206-010203Z_POST_OTHER_photo_01.jpg'
+    ]);
 });

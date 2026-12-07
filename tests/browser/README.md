@@ -43,6 +43,12 @@ The cases cover:
 
 - Mixed photo/video carousel ordering, poster deduplication, selection, and focus.
 - Below-viewport reply detail media ownership and exact text/link copying without parent content.
+- A post quoting another post with media: the picker lists only the quoting post's carousel, and each block's copy tool copies only its own text.
+- Copy uses the caption as written in page data when the page shows the same text.
+- Feed tool placement per post: one link and copy tool in each post's own row, after share, else repost, else reply. Cases cover labelled and glyph-only rows, ephemeral and close-friends rows with the reply composer below, a quote card with its own time link and share, a quote card wrapped together with the post's row, a share control on an embedded card, and a reply control too wide to read as one slot. Each post's link tool copies that post's own link.
+- Activity page: a reply notification, whose time is plain text outside any link, gets one link and copy tool after share; they copy that reply's link and only its caption, not the quoted post it answers. Notifications that link someone else's post, or two posts by the same person, get no tools, and a repost mark on the actor's picture is never read as an action row.
+- Empty media picker: with no media listed, Select All, Download All and Download Selected are disabled.
+- The share-sheet clean link stays while a press on the backdrop turns into a drag that keeps the sheet open, copies the post's link, and leaves together with the sheet when it closes.
 - Japanese native action rows with rounded/minified share SVG coordinates retain exactly one text-copy, clean-link, and media tool; copied body words and fractions stay intact.
 - Body text ending in translation words and fractions remains intact; actual inline translation controls are excluded from the copied text.
 - Music attachment lyrics stay excluded when their scroll transform moves them above the playback control. Exact clipboard checks cover Chinese, English and Japanese play/pause controls and common `dir=auto` wrappers, including direct caption text nodes and inline author links; the author's song-related text, translation word and fraction remain intact.
@@ -60,6 +66,9 @@ The cases cover:
   the previous route or entries in the browser download history.
 - Repeated dialog opens, close/Escape and focus restoration; downloading an empty
   selection creates no download or result summary and leaves retry disabled.
+- While Download All or Download Selected keeps its button disabled, focus stays
+  in the dialog, so Tab stays trapped and Escape still closes it. Download starts
+  are held in the worker, so nothing is fetched from a CDN.
 
 All Threads document and media requests are fulfilled from synthetic fixtures;
 unexpected page requests fail the test. This isolates extension integration from

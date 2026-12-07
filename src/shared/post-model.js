@@ -1,5 +1,5 @@
 import { validateMediaUrl } from './media-policy.js';
-import { getMediaUrlIdentity, areMediaUrlsEquivalent } from './route-media-state.js';
+import { getMediaUrlIdentityAliases, areMediaUrlsEquivalent } from './route-media-state.js';
 
 export function sanitizeFilenamePart(value) {
     const cleaned = String(value || 'unknown')
@@ -124,31 +124,44 @@ function pickBestStructuredMediaUrl(candidates, expectedType) {
 }
 
 export function collectStructuredMediaUrls(value, inheritedPostCode = null) {
-    const records = [];
-    const recordKeys = new Set();
+    const entries = [];
+    // Each media identity belongs to the first slot group (one carousel_media
+    // array or one attached media) that names it. A carousel may really
+    // repeat a photo, so its own group may list it again; the same post
+    // repeated elsewhere in the payload is a second group and is not.
+    const recordOwners = new Map();
     const visited = new WeakSet();
+    let nextSlotGroup = 0;
 
-    const addRecord = (type, rawUrl, postId, preserveDuplicateSlot = false, previewUrl = null) => {
+    const addRecord = (type, rawUrl, postId, slotGroup = null, previewUrl = null) => {
         if (!postId) return;
         const validated = validateMediaUrl(rawUrl, type);
         if (!validated.ok) return;
-        const identity = getMediaUrlIdentity(validated.url);
-        const key = `${postId}:${type}:${identity || validated.url}`;
-        if (!preserveDuplicateSlot && recordKeys.has(key)) return;
-        recordKeys.add(key);
-        records.push({ type, url: validated.url, postId, ...(previewUrl ? { previewUrl } : {}) });
+        const aliases = getMediaUrlIdentityAliases(validated.url);
+        const keys = (aliases.length ? aliases : [validated.url]).map((alias) => `${postId}:${type}:${alias}`);
+        const owners = keys.filter((key) => recordOwners.has(key)).map((key) => recordOwners.get(key));
+        if (owners.length && (slotGroup === null || owners.some((owner) => owner !== null && owner !== slotGroup))) {
+            return;
+        }
+        keys.forEach((key) => {
+            if (recordOwners.get(key) == null) recordOwners.set(key, slotGroup);
+        });
+        entries.push({
+            record: { type, url: validated.url, postId, ...(previewUrl ? { previewUrl } : {}) },
+            slotGroup
+        });
     };
 
-    const visit = (node, postCode, depth, preserveDuplicateSlots = false) => {
+    const visit = (node, postCode, depth, slotGroup = null) => {
         if (!node || depth > 40) return;
         if (Array.isArray(node)) {
-            node.forEach((child) => visit(child, postCode, depth + 1, preserveDuplicateSlots));
+            node.forEach((child) => visit(child, postCode, depth + 1, slotGroup));
             return;
         }
         if (typeof node !== 'object' || visited.has(node)) return;
         visited.add(node);
 
-        const nextPostCode = (preserveDuplicateSlots && postCode) || getPostCodeFromObject(node) || postCode;
+        const nextPostCode = (slotGroup !== null && postCode) || getPostCodeFromObject(node) || postCode;
         const hasCarouselMedia = Array.isArray(node.carousel_media) && node.carousel_media.length > 0;
         // Threads also exposes the first carousel item as a post-level cover.
         // carousel_media is authoritative, so recording the wrapper would
@@ -162,11 +175,11 @@ export function collectStructuredMediaUrls(value, inheritedPostCode = null) {
             const imageCandidates = node.image_versions2?.candidates || node.image_versions?.candidates;
             const imageUrl = pickBestStructuredMediaUrl(imageCandidates, 'image') ||
                 pickBestStructuredMediaUrl(['display_url', 'image_url', 'thumbnail_src', 'thumbnail_url'].map(key => node[key]), 'image');
-            if (videoUrl) addRecord('video', videoUrl, nextPostCode, preserveDuplicateSlots, imageUrl);
-            if (!videoUrl && imageUrl) addRecord('image', imageUrl, nextPostCode, preserveDuplicateSlots);
+            if (videoUrl) addRecord('video', videoUrl, nextPostCode, slotGroup, imageUrl);
+            if (!videoUrl && imageUrl) addRecord('image', imageUrl, nextPostCode, slotGroup);
             if (!videoUrl && !imageUrl) {
                 ['display_url', 'image_url', 'thumbnail_src', 'thumbnail_url'].forEach((key) => {
-                    if (typeof node[key] === 'string') addRecord('image', node[key], nextPostCode, preserveDuplicateSlots);
+                    if (typeof node[key] === 'string') addRecord('image', node[key], nextPostCode, slotGroup);
                 });
             }
         }
@@ -177,20 +190,79 @@ export function collectStructuredMediaUrls(value, inheritedPostCode = null) {
                 'thumbnail_src', 'thumbnail_url', 'video_url', 'video_versions'
             ].includes(key)) return;
             if (['author', 'owner', 'profile', 'user'].includes(key)) return;
-            const crossesPostBoundary = /(?:parent_post|quoted|reply_to|repost)/i.test(key);
-            const childPostCode = crossesPostBoundary ? null : nextPostCode;
             // An Instagram reel or post embedded in a Threads post arrives as
-            // linked_inline_media carrying its own Instagram shortcode. It is
-            // this post's media, so it keeps the Threads post identity just
+            // linked_inline_media carrying its own Instagram shortcode, and
+            // media reused from another Threads post (shown with a source
+            // credit, not as a quote card) as quoted_attachment_post. Both are
+            // this post's media, so they keep the Threads post identity just
             // like carousel children do.
-            const childPreservesDuplicateSlots = !crossesPostBoundary &&
-                (preserveDuplicateSlots || key === 'carousel_media' || key === 'linked_inline_media');
-            visit(child, childPostCode, depth + 1, childPreservesDuplicateSlots);
+            const ownsAttachedMedia = key === 'linked_inline_media' || key === 'quoted_attachment_post';
+            const crossesPostBoundary = !ownsAttachedMedia && /(?:parent_post|quoted|reply_to|repost)/i.test(key);
+            const childPostCode = crossesPostBoundary ? null : nextPostCode;
+            let childSlotGroup = null;
+            if (!crossesPostBoundary) {
+                childSlotGroup = key === 'carousel_media' || ownsAttachedMedia ? nextSlotGroup++ : slotGroup;
+            }
+            visit(child, childPostCode, depth + 1, childSlotGroup);
         });
     };
 
     visit(value, inheritedPostCode, 0);
-    return records;
+
+    // A post shared from Instagram also carries a link preview card whose
+    // image is the cover of linked_inline_media. Slots are authoritative, so a
+    // loose record that only repeats one of them is dropped, and so is any
+    // image that is the poster of a video slot from another group.
+    const slotAliases = new Map();
+    const posterGroups = new Map();
+    const rememberAliases = (map, key, url, value) => {
+        getMediaUrlIdentityAliases(url).forEach((alias) => {
+            const mapKey = `${key}:${alias}`;
+            if (!map.has(mapKey)) map.set(mapKey, new Set());
+            map.get(mapKey).add(value);
+        });
+    };
+    entries.forEach(({ record, slotGroup }) => {
+        if (slotGroup === null) return;
+        rememberAliases(slotAliases, `${record.postId}:${record.type}`, record.url, slotGroup);
+        if (record.type === 'video' && record.previewUrl) {
+            rememberAliases(posterGroups, record.postId, record.previewUrl, slotGroup);
+        }
+    });
+    return entries
+        .filter(({ record, slotGroup }) => {
+            const aliases = getMediaUrlIdentityAliases(record.url);
+            if (slotGroup === null &&
+                aliases.some((alias) => slotAliases.has(`${record.postId}:${record.type}:${alias}`))) {
+                return false;
+            }
+            return record.type !== 'image' || !aliases.some((alias) =>
+                Array.from(posterGroups.get(`${record.postId}:${alias}`) || []).some((group) => group !== slotGroup));
+        })
+        .map(({ record }) => record);
+}
+
+// Captions from page data, keyed by post code. They hold the text exactly as
+// the author wrote it: blank lines, full links, spacing. Quoted and reposted
+// posts carry their own code and caption, so each keeps its own text.
+export function collectPostCaptions(value, limit = 400) {
+    const captions = new Map();
+    const visited = new WeakSet();
+    const visit = (node, depth) => {
+        if (!node || typeof node !== 'object' || depth > 40 || visited.has(node) || captions.size >= limit) return;
+        visited.add(node);
+        if (Array.isArray(node)) {
+            node.forEach((child) => visit(child, depth + 1));
+            return;
+        }
+        const text = node.caption?.text;
+        if (typeof text === 'string' && text.trim() && isLikelyPostCode(node.code) && !captions.has(node.code)) {
+            captions.set(node.code, text);
+        }
+        Object.values(node).forEach((child) => visit(child, depth + 1));
+    };
+    visit(value, 0);
+    return captions;
 }
 
 // Partial carousel responses can replace an offscreen video with its poster.

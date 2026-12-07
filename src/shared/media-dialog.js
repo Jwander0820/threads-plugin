@@ -35,6 +35,25 @@ export function createMediaDialog({
     toast, createUserActivationToken, isModalControlIntent, downloadModalItems,
     getDownloadTaskKey
 }) {
+    // The control that lost focus because a batch disabled it; it gets focus
+    // back when the batch ends, unless the person has moved on since.
+    let parkedFocusControl = null;
+
+    function isPostMediaModalOpen(modal) {
+        return Boolean(modal) && modal.dataset?.tmHidden !== '1';
+    }
+
+    // Disabling or re-rendering the focused control drops focus to <body>, out
+    // of reach of the dialog's own key handling (Escape, the Tab trap). Keep it
+    // on the dialog instead.
+    function parkFocusInPostMediaModal(modal) {
+        if (!isPostMediaModalOpen(modal)) return false;
+        const dialog = modal.querySelector?.('.tm-modal');
+        if (typeof dialog?.focus !== 'function') return false;
+        dialog.focus({ preventScroll: true });
+        return true;
+    }
+
     function ensurePostMediaModal() {
         let modal = document.getElementById(MODAL_ID);
         if (modal) return modal;
@@ -43,7 +62,7 @@ export function createMediaDialog({
         modal.id = MODAL_ID;
         modal.dataset.tmHidden = '1';
         modal.innerHTML = `
-            <div class="tm-modal" role="dialog" aria-modal="true" aria-labelledby="tm-post-media-modal-title">
+            <div class="tm-modal" role="dialog" aria-modal="true" aria-labelledby="tm-post-media-modal-title" tabindex="-1">
                 <div class="tm-modal-head">
                     <div class="tm-head-text">
                         <div class="tm-modal-title" id="tm-post-media-modal-title">${escapeHtml(message('modalTitle'))}</div>
@@ -150,12 +169,14 @@ export function createMediaDialog({
         close.title = message('close');
         close.setAttribute('aria-label', message('close'));
         modal.querySelector('.tm-select-label').textContent = message('selectAll');
+        const focusedRowControl = getFocusedListControlSelector(list);
         list.innerHTML = '';
 
         if (state.modalItems.length === 0) {
             list.innerHTML = `<div class="tm-empty">${escapeHtml(message('noMedia'))}</div>`;
             syncSelectAllState();
             updateDownloadResults();
+            restoreListFocus(modal, list, focusedRowControl);
             return;
         }
 
@@ -194,6 +215,28 @@ export function createMediaDialog({
 
         syncSelectAllState();
         updateDownloadResults();
+        restoreListFocus(modal, list, focusedRowControl);
+    }
+
+    // A refresh rebuilds every row. Remember which row control had focus so the
+    // same control in the new row can take it back.
+    function getFocusedListControlSelector(list) {
+        const active = document.activeElement;
+        if (!active || !list?.contains?.(active)) return null;
+        const index = String(active.dataset?.index ?? '');
+        const action = String(active.dataset?.action ?? '');
+        const tag = String(active.tagName || '').toLowerCase();
+        if (!/^\d+$/.test(index) || !/^(button|input)$/.test(tag) || (action && !/^[a-z-]+$/.test(action))) {
+            return '';
+        }
+        return `${tag}[data-index="${index}"]${action ? `[data-action="${action}"]` : ''}`;
+    }
+
+    function restoreListFocus(modal, list, selector) {
+        if (selector === null || !isPostMediaModalOpen(modal)) return;
+        const control = selector ? list.querySelector(selector) : null;
+        if (control && !control.disabled) control.focus({ preventScroll: true });
+        else parkFocusInPostMediaModal(modal);
     }
 
     function getModalItemsSnapshot(items) {
@@ -351,6 +394,7 @@ export function createMediaDialog({
     function closePostMediaModal() {
         const modal = document.getElementById(MODAL_ID);
         if (modal) modal.dataset.tmHidden = '1';
+        parkedFocusControl = null;
         const returnFocus = state.modalReturnFocus;
         state.modalReturnFocus = null;
         if (returnFocus?.isConnected) returnFocus.focus?.();
@@ -374,8 +418,16 @@ export function createMediaDialog({
         const selected = state.modalItems.filter((item) => item.selected).length;
         checkbox.checked = total > 0 && selected === total;
         checkbox.indeterminate = selected > 0 && selected < total;
+        // An empty list has nothing to select or download.
+        checkbox.disabled = total === 0;
         const count = modal.querySelector('.tm-select-count');
         if (count) count.textContent = total > 0 ? `${selected} / ${total}` : '';
+        // With nothing ticked, "download selected" has nothing to do: show it disabled.
+        const busy = Boolean(state.batchDownloadInProgress);
+        const downloadSelected = modal.querySelector('[data-action="download-selected"]');
+        if (downloadSelected) downloadSelected.disabled = busy || selected === 0;
+        const downloadAll = modal.querySelector('[data-action="download-all"]');
+        if (downloadAll) downloadAll.disabled = busy || total === 0;
     }
 
     function getModalDownloadItems(items, downloadAll) {
@@ -384,15 +436,31 @@ export function createMediaDialog({
 
     function setBatchDownloadButtonsDisabled(disabled) {
         const modal = typeof document !== 'undefined' ? document.getElementById?.(MODAL_ID) : null;
+        const active = document?.activeElement || null;
+        const items = state.modalItems || [];
+        const nothingSelected = !items.some((item) => item.selected);
         modal?.querySelectorAll?.('[data-action="download-selected"], [data-action="download-all"]')
             .forEach((button) => {
-                button.disabled = disabled;
+                const idle = button.dataset?.action === 'download-selected' ? nothingSelected : items.length === 0;
+                button.disabled = disabled || idle;
             });
         if (modal?.dataset) modal.dataset.tmBusy = disabled ? '1' : '0';
         const retry = modal?.querySelector?.('[data-action="retry-failed"]');
         if (retry) retry.disabled = disabled || !(state.batchResults || []).some(result =>
             result.status === 'failed' || result.status === 'not_found'
         );
+        if (!isPostMediaModalOpen(modal)) return;
+        if (active?.disabled === true && modal.contains?.(active)) {
+            if (parkFocusInPostMediaModal(modal)) parkedFocusControl = active;
+            return;
+        }
+        if (disabled || !parkedFocusControl) return;
+        // Hand focus back only if it is still parked on the dialog itself.
+        const control = parkedFocusControl;
+        parkedFocusControl = null;
+        if (!control.disabled && control.isConnected !== false && active === modal.querySelector?.('.tm-modal')) {
+            control.focus?.({ preventScroll: true });
+        }
     }
 
     function updateDownloadResults() {
@@ -401,7 +469,8 @@ export function createMediaDialog({
         const results = state.batchResults || [];
         const labels = {
             success: 'downloadResultSuccess', failed: 'downloadResultFailed',
-            not_found: 'downloadResultNotFound', cancelled: 'downloadResultCancelled'
+            not_found: 'downloadResultNotFound', cancelled: 'downloadResultCancelled',
+            queued: 'downloadResultQueued'
         };
         modal.querySelectorAll?.('[data-download-index]').forEach(node => {
             const index = Number(node.dataset.downloadIndex);
@@ -417,7 +486,9 @@ export function createMediaDialog({
         const summary = modal.querySelector?.('.tm-batch-summary');
         if (summary) {
             const counts = { success: 0, failed: 0, not_found: 0, cancelled: 0 };
-            for (const result of results) counts[result.status] += 1;
+            for (const result of results) {
+                if (Object.hasOwn(counts, result.status)) counts[result.status] += 1;
+            }
             const text = results.length ? message('downloadResultSummary', counts) : '';
             if (summary.textContent !== text) summary.textContent = text;
         }

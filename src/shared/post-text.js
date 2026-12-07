@@ -3,9 +3,92 @@ import { parsePostInfoFromUrl } from './post-model.js';
 function getRenderedText(element) {
     if (!element) return '';
 
-    return String(element.innerText || '')
+    return expandShortenedLinks(element, String(element.innerText || '')
         .replace(/\r\n?/g, '\n')
-        .replace(/^\n+|\n+$/g, '');
+        .replace(/^\n+|\n+$/g, ''));
+}
+
+// Threads shows a long link shortened to its host and a few characters
+// ("youtu.be/qHfQF…"). Most external links go through l.threads.com/?u=<target>;
+// some, such as Instagram links, point straight at the site. The shortened
+// text is not a usable link, so the copy carries the address the link points
+// to, as the author wrote it. Mentions, tags and other links that stay on
+// Threads keep their visible text.
+function getExternalLinkTarget(link) {
+    try {
+        const href = String(link.getAttribute?.('href') || link.href || '');
+        const url = new URL(href, 'https://www.threads.com');
+        if (/^l\.threads\.(?:com|net)$/i.test(url.hostname)) {
+            const target = new URL(url.searchParams.get('u') || '');
+            return /^https?:$/.test(target.protocol) ? target.href : '';
+        }
+        // Only an address written out in full leaves Threads; a relative
+        // link (a mention, a tag) or a Threads page never does.
+        if (!/^https?:\/\//i.test(href) || /(?:^|\.)threads\.(?:com|net)$/i.test(url.hostname)) return '';
+        return url.href;
+    } catch {
+        return '';
+    }
+}
+
+function safeDecodeUri(value) {
+    try {
+        return decodeURI(value);
+    } catch {
+        return value;
+    }
+}
+
+// Threads has no labelled links: a caption link always shows its own address
+// without the scheme and a leading "www.", cut with "…" when long
+// ("youtu.be/qHfQF…", "doesdoesdoes.com"). Matching that form, rather than
+// any text found in the address, leaves every other link text alone.
+function isThreadsShownAddress(shown, target) {
+    const bare = safeDecodeUri(target).replace(/^https?:\/\//i, '').replace(/^www\./i, '').toLowerCase();
+    const text = shown.toLowerCase();
+    const cut = text.replace(/(?:\u2026|\.{3})$/, '');
+    if (cut !== text) return cut.length > 0 && bare.startsWith(cut);
+    return bare === text || bare === `${text}/`;
+}
+
+function expandShortenedLinks(element, text) {
+    const links = element.matches?.('a[href]')
+        ? [element]
+        : Array.from(element.querySelectorAll?.('a[href]') || []);
+    let result = text;
+    let from = 0;
+    for (const link of links) {
+        const shown = String(link.innerText ?? link.textContent ?? '').trim();
+        const target = shown ? getExternalLinkTarget(link) : '';
+        if (!target || !isThreadsShownAddress(shown, target)) continue;
+        const at = result.indexOf(shown, from);
+        if (at < 0) continue;
+        result = result.slice(0, at) + target + result.slice(at + shown.length);
+        from = at + target.length;
+    }
+    return result;
+}
+
+const compactText = (text) => String(text || '').replace(/[\s\u200b-\u200d\u2060\ufeff]+/g, '');
+const MAX_SHOWN_LABEL_LENGTH = 40;
+
+// The page shows a caption with its blank lines turned into spacing, long
+// links shortened, sometimes a label beside it ("Pinned", "Replying to
+// @name") or cut short. Page data keeps the caption as the author wrote it.
+// When what the page shows is that caption, ignoring layout whitespace, the
+// copy is the caption itself; a translation, or a post without data, keeps
+// what the page shows.
+export function preferAuthoredCaption(shownText, caption) {
+    const authored = String(caption || '').trim();
+    const shown = compactText(shownText);
+    const written = compactText(authored);
+    if (!written || !shown) return shownText;
+    // The same text, at most with a short label around it.
+    if (shown.includes(written) && shown.length - written.length <= MAX_SHOWN_LABEL_LENGTH) return authored;
+    // The page shows only the beginning of a long caption.
+    const beginning = shown.replace(/(?:\u2026|\.{3})$/, '');
+    if (beginning.length >= 12 && written.startsWith(beginning)) return authored;
+    return shownText;
 }
 
 function escapeRegExp(text) {
@@ -127,9 +210,11 @@ export function getRenderedPostText(element, window = globalThis.window) {
 function isThreadsMusicPlaybackControl(element) {
     if (!element?.matches?.('button,[role=button]')) return false;
     const label = String(element.getAttribute?.('aria-label') || '').trim();
-    return /^(?:播放|暫停|暂停)音[樂乐]$/.test(label) ||
-        /^(?:play|pause)\s+music$/i.test(label) ||
-        /^(?:音楽を再生|音楽を一時停止)$/.test(label);
+    // Threads labels the same card control by playback (播放/暫停音樂) or,
+    // on newer cards, by its sound toggle (開啟音樂/將音樂靜音).
+    return /^(?:(?:播放|暫停|暂停|開啟|开启)音[樂乐]|將音樂靜音|将音乐静音)$/.test(label) ||
+        /^(?:play|pause|mute|unmute)\s+music$/i.test(label) ||
+        /^(?:音楽を再生|音楽を一時停止|音楽をミュート|音楽のミュートを解除)$/.test(label);
 }
 
 function getThreadsMusicAttachmentTop(root, attachments) {
@@ -298,9 +383,10 @@ export function createPostTextExtractor({
         return false;
     }
 
-    function isExcludedPostBlockTextElement(element, root, boundaryTop, postInfo, musicAttachments) {
+    function isExcludedPostBlockTextElement(element, root, boundaryTop, postInfo, musicAttachments, layout = {}) {
         if (!element || !root.contains(element)) return true;
         if (isInsideNestedPostBlock(element, root)) return true;
+        if ((layout.previewCards || []).some((card) => card.contains?.(element))) return true;
         if (musicAttachments.some(attachment => attachment.contains?.(element) ||
             (isThreadsMusicPlaybackControl(attachment) && element.contains(attachment)))) return true;
         if (isPostHeaderMetadataTextElement(element, root)) return true;
@@ -343,6 +429,18 @@ export function createPostTextExtractor({
 
         const rect = element.getBoundingClientRect();
         if (!isVisibleTextRect(rect) || rect.top >= boundaryTop || rect.bottom <= root.getBoundingClientRect().top) return true;
+        // Labels Threads draws above a post's author row, such as "Pinned" or
+        // "X reposted", describe the post rather than belong to its text.
+        if (Number.isFinite(layout.headerTop) && rect.bottom <= layout.headerTop - 1) return true;
+        // The line Threads draws right under the author row of a reply,
+        // "Replying to @name" in any language, has the time's grey; post text
+        // never does.
+        if (Number.isFinite(layout.headerBottom) && layout.headerColor &&
+            rect.top >= layout.headerBottom - 2 && rect.top <= layout.headerBottom + 32 &&
+            String(window.getComputedStyle(element)?.color || '') === layout.headerColor &&
+            /@[\w.]+/.test(element.innerText || '') && !element.querySelector?.('a[href]')) {
+            return true;
+        }
 
         const text = getRenderedText(element);
         if (!text) return true;
@@ -353,23 +451,26 @@ export function createPostTextExtractor({
         return false;
     }
 
-    function getPostBodyText(element, musicAttachments) {
-        if (!musicAttachments.some(attachment => element.contains(attachment))) {
+    // `skippedRegions` are the music cards and the action row: neither holds
+    // post text, and a wrapper around them may also hold the caption.
+    function getPostBodyText(element, skippedRegions) {
+        if (!skippedRegions.some(region => element.contains(region))) {
             return getRenderedPostText(element, window);
         }
 
         // A caption may be a direct text node or inline markup in the same
-        // wrapper as the card. Read only its non-attachment branches instead
-        // of dropping that whole wrapper or merging its full innerText later.
+        // wrapper as the card or the action row. Read only the branches
+        // outside them instead of dropping that whole wrapper or merging its
+        // full innerText, button counts included, later.
         function readCaption(node) {
             if (node.nodeType === 3) {
                 const text = String(node.textContent || '');
                 const whiteSpace = window.getComputedStyle(node.parentElement)?.whiteSpace;
                 return /^(?:normal|nowrap)$/.test(whiteSpace) ? text.replace(/\s+/g, ' ') : text;
             }
-            if (musicAttachments.some(attachment => attachment.contains?.(node))) return '';
+            if (skippedRegions.some(region => region.contains?.(node))) return '';
             if (node.matches?.('button,[role=button],nav') || node.closest?.(injectedUiSelector)) return '';
-            if (!musicAttachments.some(attachment => node.contains?.(attachment))) {
+            if (!skippedRegions.some(region => node.contains?.(region))) {
                 return getRenderedPostText(node, window);
             }
 
@@ -410,6 +511,35 @@ export function createPostTextExtractor({
         return score;
     }
 
+    // A link preview card (the box under a caption with a linked page's
+    // picture, site and title) is an attachment, not caption text. A link
+    // written in the caption flows inline with the text; the card is a block
+    // or flex link holding its own text blocks or a picture.
+    function getLinkPreviewCards(root) {
+        return Array.from(root.querySelectorAll?.('a[href]') || []).filter((link) => {
+            let host = '';
+            try {
+                host = new URL(link.getAttribute?.('href') || '', 'https://www.threads.com').hostname.toLowerCase();
+            } catch {
+                return false;
+            }
+            const leavesThreads = /^l\.threads\.(?:com|net)$/.test(host) || !/(?:^|\.)threads\.(?:com|net)$/.test(host);
+            if (!leavesThreads) return false;
+            const display = window.getComputedStyle?.(link)?.display || 'inline';
+            return display !== 'inline' || Boolean(link.querySelector?.('img, [dir="auto"]'));
+        });
+    }
+
+    // This post's own permalink time, which sits in its author row.
+    function getPostHeaderTime(root, postInfo) {
+        if (!postInfo?.postId) return null;
+        return Array.from(root.querySelectorAll?.('time') || []).find((node) => {
+            const link = node.closest?.('a[href]');
+            return parsePostInfoFromUrl(link?.getAttribute?.('href') || '')?.postId === postInfo.postId &&
+                !isInsideNestedPostBlock(node, root);
+        }) || null;
+    }
+
     function extractPostBlockText(root, actionBar) {
         if (!root) return '';
 
@@ -417,10 +547,24 @@ export function createPostTextExtractor({
         const boundaryTop = getPostBlockTextBoundary(root, actionBar, musicAttachments);
         const postInfo = findBestPostInfoInNode(root, actionBar || root, true) ||
             findPostInfoInNode(root);
+        const previewCards = getLinkPreviewCards(root);
+        const headerTime = getPostHeaderTime(root, postInfo);
+        const headerTimeRect = headerTime?.getBoundingClientRect?.();
+        const layout = {
+            previewCards,
+            headerTop: Number.isFinite(Number(headerTimeRect?.top)) ? Number(headerTimeRect.top) : null,
+            headerBottom: Number.isFinite(Number(headerTimeRect?.bottom)) ? Number(headerTimeRect.bottom) : null,
+            headerColor: headerTime ? String(window.getComputedStyle(headerTime)?.color || '') : ''
+        };
+        const skippedRegions = [
+            ...musicAttachments,
+            ...previewCards,
+            ...(actionBar && root.contains(actionBar) && actionBar !== root ? [actionBar] : [])
+        ];
         const collectCandidates = (elements) => elements
-            .filter((element) => !isExcludedPostBlockTextElement(element, root, boundaryTop, postInfo, musicAttachments))
+            .filter((element) => !isExcludedPostBlockTextElement(element, root, boundaryTop, postInfo, musicAttachments, layout))
             .map((element) => {
-                const text = getPostBodyText(element, musicAttachments);
+                const text = getPostBodyText(element, skippedRegions);
                 return {
                     element,
                     text,
@@ -448,17 +592,36 @@ export function createPostTextExtractor({
         orderedCandidates.forEach((item) => {
             const text = item.text;
             if (!text) return;
-            if (fragments.some((fragment) => fragment === text || fragment.includes(text))) return;
+            if (fragments.some((fragment) => fragment.text === text || fragment.text.includes(text))) return;
 
             for (let index = fragments.length - 1; index >= 0; index -= 1) {
-                if (text.includes(fragments[index])) {
+                if (text.includes(fragments[index].text)) {
                     fragments.splice(index, 1);
                 }
             }
-            fragments.push(text);
+            fragments.push({ text, rect: item.rect, element: item.element });
         });
 
-        return fragments.join('\n');
+        return fragments.reduce((joined, fragment, index) => {
+            if (index === 0) return fragment.text;
+            const separator = isParagraphGap(fragments[index - 1], fragment) ? '\n\n' : '\n';
+            return joined + separator + fragment.text;
+        }, '');
+    }
+
+    // Threads renders a caption's blank line by splitting the text into
+    // separate paragraph blocks with space between them; the text itself no
+    // longer holds the empty line. Threads leaves about half a line between
+    // such blocks (10px at a 21px line); a gap of 0.4 line or more between two
+    // consecutive blocks is that blank line, while header rows sit closer.
+    function isParagraphGap(previous, next) {
+        const previousBottom = Number(previous.rect?.bottom ?? (previous.rect?.top + previous.rect?.height));
+        const nextTop = Number(next.rect?.top);
+        if (!Number.isFinite(previousBottom) || !Number.isFinite(nextTop)) return false;
+        const gap = nextTop - previousBottom;
+        const lineHeight = Number.parseFloat(window.getComputedStyle?.(next.element)?.lineHeight) ||
+            Number.parseFloat(window.getComputedStyle?.(next.element)?.fontSize) * 1.3 || 20;
+        return gap >= Math.max(4, lineHeight * 0.4) && gap <= lineHeight * 3;
     }
 
     return { extractPostBlockText, getPostBlockTextBoundary };

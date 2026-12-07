@@ -51,12 +51,30 @@ export function createDownloadMessageHandler({ runtimeId, storage, sessionStore,
 
     const readOwners = async () => Object.entries(await sessionStore.get(null))
         .filter(([key]) => key.startsWith(DOWNLOAD_SESSION_PREFIX));
+    const isFinished = async (key) => {
+        try {
+            const [download] = await downloads.search({ id: Number(key.slice(DOWNLOAD_SESSION_PREFIX.length)) });
+            return !download || download.state !== 'in_progress';
+        } catch {
+            return false;
+        }
+    };
     const pruneOwners = async () => {
         const entries = await readOwners();
         const cutoff = Date.now() - MAX_OWNERSHIP_AGE_MS;
-        const expired = entries.filter(([, owner]) => !owner || !(owner.createdAt > cutoff));
-        if (expired.length) await sessionStore.remove(expired.map(([key]) => key));
-        return entries.length - expired.length;
+        const expired = entries.filter(([, owner]) => !owner || !(owner.createdAt > cutoff)).map(([key]) => key);
+        let remaining = entries.filter(([key]) => !expired.includes(key));
+        // Transfers are left running when their tab navigates or closes, so a
+        // record can outlive the page that would have polled it to the end.
+        // Under pressure, release records whose transfer Chrome has finished.
+        if (remaining.length + pendingStarts.size > MAX_TRACKED_DOWNLOADS) {
+            for (const [key] of remaining) {
+                if (await isFinished(key)) expired.push(key);
+            }
+            remaining = remaining.filter(([key]) => !expired.includes(key));
+        }
+        if (expired.length) await sessionStore.remove(expired);
+        return remaining.length;
     };
 
     const handleDownloadMessage = async (message, sender) => {
@@ -118,7 +136,7 @@ export function createDownloadMessageHandler({ runtimeId, storage, sessionStore,
             return { ok: false, error: 'invalid_media_type' };
         }
         let downloadId;
-        const pending = { tabId: sender.tab.id, cancelled: false };
+        const pending = {};
         pendingStarts.add(pending);
         try {
             const stored = await storage.get(CONSENT_STORAGE_KEY);
@@ -135,7 +153,6 @@ export function createDownloadMessageHandler({ runtimeId, storage, sessionStore,
             if (await pruneOwners() + pendingStarts.size > MAX_TRACKED_DOWNLOADS) {
                 return { ok: false, error: 'download_tracking_capacity' };
             }
-            if (pending.cancelled) return { ok: false, error: 'permission_revoked' };
             downloadId = await downloads.download({
                 url: media.url,
                 filename: message.filename,
@@ -151,7 +168,7 @@ export function createDownloadMessageHandler({ runtimeId, storage, sessionStore,
                 createdAt: Date.now()
             } });
             const latestStored = await storage.get(CONSENT_STORAGE_KEY);
-            if (pending.cancelled || !canProcessPage(latestStored[CONSENT_STORAGE_KEY])) {
+            if (!canProcessPage(latestStored[CONSENT_STORAGE_KEY])) {
                 await cancelOwned(downloadId);
                 return { ok: false, error: 'permission_revoked' };
             }
@@ -167,14 +184,13 @@ export function createDownloadMessageHandler({ runtimeId, storage, sessionStore,
         }
     };
 
-    handleDownloadMessage.cancelTabDownloads = async (tabId) => {
-        for (const pending of pendingStarts) {
-            if (pending.tabId === tabId) pending.cancelled = true;
-        }
-        for (const [key, owner] of await readOwners()) {
-            if (owner.tabId !== tabId) continue;
+    // Revoking page consent cancels every transfer this extension still has
+    // running, including ones whose tab has since navigated or closed. Leaving
+    // or closing a page alone never cancels a download.
+    handleDownloadMessage.cancelAllDownloads = async () => {
+        for (const [key] of await readOwners()) {
             const id = Number(key.slice(DOWNLOAD_SESSION_PREFIX.length));
-            try { await cancelOwned(id); } catch { /* the tab is already gone */ }
+            try { await cancelOwned(id); } catch { /* already finished or removed */ }
         }
     };
     return handleDownloadMessage;

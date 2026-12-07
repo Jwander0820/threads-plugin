@@ -6,7 +6,10 @@ const captionText = '作者主文\n只想分享這個附件。';
 const lyricText = 'Synthetic attachment line one\nSynthetic attachment line two';
 const playbackLabels = [
     ['zh play', '播放音樂'], ['zh pause', '暫停音樂'],
+    ['zh sound on', '開啟音樂'], ['zh sound off', '將音樂靜音'],
+    ['zh-Hans sound on', '开启音乐'], ['zh-Hans sound off', '将音乐静音'],
     ['en play', 'Play music'], ['en pause', 'Pause music'],
+    ['en sound on', 'Unmute music'], ['en sound off', 'Mute music'],
     ['ja play', '音楽を再生'], ['ja pause', '音楽を一時停止']
 ];
 
@@ -124,4 +127,31 @@ test('a nested reply music control cannot truncate its parent caption', () => {
     reply.append(card);
     root.append(caption, reply, actionBar);
     assert.equal(extractor(root).extractPostBlockText(root, actionBar), text);
+});
+
+// Threads can wrap the music card and the action row together. The counts on
+// the like and share buttons sit outside the card but are never post text.
+function songWrappedWithActions({ caption = '' } = {}) {
+    const { root, card } = musicFixture({ fallback: true });
+    root.children = [];
+    const wrapper = element('div', { top: 90, height: 560 });
+    if (caption) wrapper.append(element('span', { text: caption, top: 100, height: 64 }));
+    const like = element('div', { attributes: { role: 'button' }, top: 600, height: 36 });
+    like.append(element('span', { text: '96', attributes: { dir: 'auto' }, top: 609, height: 18 }));
+    const share = element('div', { attributes: { role: 'button' }, top: 600, height: 36 });
+    share.append(element('span', { text: '1', attributes: { dir: 'auto' }, top: 609, height: 18 }));
+    const actionBar = element('div', { top: 600, height: 36 }).append(like, share);
+    wrapper.append(card, actionBar);
+    root.append(wrapper);
+    return { root, actionBar };
+}
+
+test('a song-only post copies nothing rather than its like and share counts', () => {
+    const { root, actionBar } = songWrappedWithActions();
+    assert.equal(extractor(root).extractPostBlockText(root, actionBar), '');
+});
+
+test('a caption wrapped with the music card and the action row keeps only the caption', () => {
+    const { root, actionBar } = songWrappedWithActions({ caption: captionText });
+    assert.equal(extractor(root).extractPostBlockText(root, actionBar), captionText);
 });

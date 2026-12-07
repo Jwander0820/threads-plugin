@@ -24,7 +24,10 @@ export async function runDownloadTasks({
     downloadItem,
     onResult = () => {},
     delay = async () => {},
-    getKey = (item) => item.key
+    getKey = (item) => item.key,
+    // Items the person added while this run was going (a thumbnail clicked
+    // during a batch). They run after the original ones, once each.
+    takeQueuedItems = () => []
 }) {
     const canContinue = () => !signal?.aborted && isActive();
     const results = retryOnly ? previousResults.map((result) => ({ ...result })) : [];
@@ -36,6 +39,17 @@ export async function runDownloadTasks({
         seen.add(key);
         return !retryOnly || RETRYABLE_STATUSES.has(previousByKey.get(key)?.status);
     });
+    const scheduled = new Set(selected.map(getKey));
+    const appendQueued = () => {
+        const queued = Array.from(takeQueuedItems() || []).filter((item) => {
+            const key = getKey(item);
+            if (scheduled.has(key)) return false;
+            scheduled.add(key);
+            return true;
+        });
+        selected.push(...queued);
+        return queued.length > 0;
+    };
     let completed = true;
     const record = (item, status, error, completion) => {
         const key = getKey(item);
@@ -46,7 +60,9 @@ export async function runDownloadTasks({
         onResult(result, results.slice());
     };
 
-    for (let index = 0; index < selected.length; index += 1) {
+    // The end of the list is checked synchronously after the last transfer,
+    // so a thumbnail queued at any moment before that still runs.
+    for (let index = 0; index < selected.length || (canContinue() && appendQueued()); index += 1) {
         const item = selected[index];
         if (!canContinue()) {
             completed = false;

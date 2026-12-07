@@ -163,6 +163,143 @@ test('an embedded Instagram reel is owned by the Threads post that links it', ()
     assert.deepEqual(records.filter((record) => record.postId === 'QUOTED_POST').map((record) => record.type), ['video']);
 });
 
+test('an Instagram link preview that repeats the linked media cover is not an extra first slot', () => {
+    // The preview card and the linked media are signed in separate passes,
+    // so the same asset arrives with different _nc_gid/oh values.
+    const asset = (name, gid) =>
+        `https://scontent-tpe1-1.cdninstagram.com/v/t51.82787-15/${name}_17_18_n.jpg?stp=dst-jpg_e35_tt6&_nc_gid=${gid}&oh=${gid}0&ig_cache_key=${name}.3-ccb7-5`;
+    const post = (linkedInlineMedia, previewImage = asset('111', 'PREVIEW')) => ({
+        media: {
+            code: 'THREADS_POST',
+            media_type: 19,
+            image_versions2: { candidates: [] },
+            carousel_media: null,
+            text_post_app_info: {
+                link_preview_attachment: {
+                    url: 'https://www.instagram.com/p/IG_SHORTCODE/',
+                    display_url: 'instagram.com',
+                    image_url: previewImage
+                },
+                linked_inline_media: { code: 'IG_SHORTCODE', ...linkedInlineMedia }
+            }
+        }
+    });
+    const pick = (records) => records.map((record) => [record.type, record.url]);
+
+    const single = collectStructuredMediaUrls(post({
+        media_type: 1,
+        carousel_media: null,
+        image_versions2: { candidates: [{ url: asset('111', 'LINKED'), width: 1080, height: 1440 }] }
+    }));
+    assert.deepEqual(pick(single), [['image', asset('111', 'LINKED')]]);
+
+    const carousel = collectStructuredMediaUrls(post({
+        media_type: 8,
+        image_versions2: { candidates: [{ url: asset('111', 'COVER') }] },
+        carousel_media: ['111', '222', '333'].map((name) => ({
+            image_versions2: { candidates: [{ url: asset(name, 'LINKED') }] }
+        }))
+    }));
+    assert.deepEqual(pick(carousel), ['111', '222', '333'].map((name) => ['image', asset(name, 'LINKED')]));
+
+    const reel = collectStructuredMediaUrls(post({
+        media_type: 2,
+        image_versions2: { candidates: [{ url: asset('111', 'LINKED') }] },
+        video_versions: [{ url: 'https://instagram.ftpe8-4.fna.fbcdn.net/o1/v/reel.mp4' }]
+    }));
+    assert.deepEqual(pick(reel), [['video', 'https://instagram.ftpe8-4.fna.fbcdn.net/o1/v/reel.mp4']]);
+
+    // A preview image that is not one of the linked slots is still kept.
+    const unrelated = collectStructuredMediaUrls(post({
+        media_type: 1,
+        image_versions2: { candidates: [{ url: asset('222', 'LINKED') }] }
+    }));
+    assert.deepEqual(pick(unrelated), [['image', asset('111', 'PREVIEW')], ['image', asset('222', 'LINKED')]]);
+});
+
+test('media reused from another post through quoted_attachment_post belongs to the displaying post', () => {
+    const reusedVideo = 'https://instagram.ftpe8-4.fna.fbcdn.net/o1/v/reused.mp4';
+    const reusedPoster = 'https://cdninstagram.com/reused-poster.jpg';
+    const records = collectStructuredMediaUrls({
+        media: {
+            code: 'THREADS_POST',
+            media_type: 19,
+            video_versions: null,
+            image_versions2: { candidates: [] },
+            text_post_app_info: {
+                share_info: {
+                    quoted_attachment_post: {
+                        code: 'SOURCE_POST',
+                        media_type: 2,
+                        image_versions2: { candidates: [{ url: reusedPoster }] },
+                        video_versions: [{ url: reusedVideo }]
+                    },
+                    quoted_post: {
+                        code: 'QUOTED_POST',
+                        video_versions: [{ url: 'https://cdninstagram.com/quoted.mp4' }]
+                    }
+                }
+            }
+        }
+    });
+    assert.deepEqual(records.filter((record) => record.postId === 'THREADS_POST'), [{
+        type: 'video', url: reusedVideo, postId: 'THREADS_POST', previewUrl: reusedPoster
+    }]);
+    assert.equal(records.some((record) => record.postId === 'SOURCE_POST'), false);
+    assert.deepEqual(records.filter((record) => record.postId === 'QUOTED_POST').map((record) => record.type), ['video']);
+});
+
+test('a genuinely repeated carousel slot is still kept twice', () => {
+    const photo = 'https://cdninstagram.com/media/same.jpg?ig_cache_key=SAME.3-ccb7-5';
+    const records = collectStructuredMediaUrls({
+        code: 'REPEAT_POST',
+        carousel_media: [photo, photo].map((url) => ({ image_versions2: { candidates: [{ url }] } }))
+    });
+    assert.deepEqual(records.map((record) => record.url), [photo, photo]);
+});
+
+test('a post repeated elsewhere in one payload adds no media, even with other renditions', () => {
+    const efg = (assetId) => encodeURIComponent(btoa(JSON.stringify({ vencode_tag: 'xpv_progressive', xpv_asset_id: assetId })));
+    const clip = (host, name, assetId) => `https://${host}/o1/v/t2/f2/m86/${name}.mp4?efg=${efg(assetId)}&oh=${name}`;
+    const photo = (host, name, gid) =>
+        `https://${host}/v/t51.82787-15/${name}_17_18_n.jpg?_nc_gid=${gid}&oh=${gid}0&ig_cache_key=${name}.3-ccb7-5`;
+    const occurrence = (host, gid) => ({
+        code: 'REPEAT_POST',
+        carousel_media: [
+            { image_versions2: { candidates: [{ url: photo(host, '111', gid) }] } },
+            { image_versions2: { candidates: [{ url: photo(host, '111', gid) }] } },
+            {
+                image_versions2: { candidates: [{ url: photo(host, '222', gid) }] },
+                video_versions: [{ url: clip(host, gid, 7770001) }]
+            }
+        ]
+    });
+    const pageHost = 'scontent-tpe1-1.cdninstagram.com';
+    const feedHost = 'instagram.ftpe8-2.fna.fbcdn.net';
+    const records = collectStructuredMediaUrls({
+        thread_items: [{ post: occurrence(pageHost, 'PAGE') }],
+        feed: [{ post: occurrence(feedHost, 'FEED') }]
+    });
+    assert.deepEqual(records.map((record) => [record.type, record.url]), [
+        ['image', photo(pageHost, '111', 'PAGE')],
+        ['image', photo(pageHost, '111', 'PAGE')],
+        ['video', clip(pageHost, 'PAGE', 7770001)]
+    ]);
+
+    const single = collectStructuredMediaUrls([
+        { code: 'VIDEO_POST', video_versions: [{ url: clip(pageHost, 'pagedata', 7770002) }] },
+        { code: 'VIDEO_POST', video_versions: [{ url: clip('instagram.ftpe8-3.fna.fbcdn.net', 'quoted', 7770002) }] }
+    ]);
+    assert.deepEqual(single.map((record) => record.url), [clip(pageHost, 'pagedata', 7770002)]);
+
+    // Two different clips in one post both stay.
+    const pair = collectStructuredMediaUrls({
+        code: 'PAIR_POST',
+        carousel_media: [7770003, 7770004].map((assetId) => ({ video_versions: [{ url: clip(pageHost, `c${assetId}`, assetId) }] }))
+    });
+    assert.equal(pair.length, 2);
+});
+
 test('media viewer route names its post without being treated as a detail page', async () => {
     const { parseMediaViewerPostInfo } = await import('../../src/shared/post-model.js');
     const base = 'https://www.threads.com/';

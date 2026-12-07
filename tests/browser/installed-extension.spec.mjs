@@ -1,5 +1,6 @@
 import { test, expect, acceptDisclosure } from './extension-fixtures.mjs';
-import { MIXED_PATH, REPLY_PATH, NEXT_PATH, EMPTY_PATH, UNRESOLVED_PATH, JAPANESE_PATH, JAPANESE_TEXT, MUSIC_PATH, MUSIC_TEXT, ORIGIN, REPLY_TEXT } from './threads-fixture.mjs';
+import { MIXED_PATH, REPLY_PATH, NEXT_PATH, EMPTY_PATH, UNRESOLVED_PATH, JAPANESE_PATH, JAPANESE_TEXT, MUSIC_PATH, MUSIC_TEXT, ORIGIN, REPLY_TEXT, GHOST_PATH, GHOST_TEXT, FRIEND_PATH, FRIEND_TEXT, FEED_PATH, QUOTE_PATH, CAPTION_PATH, CAPTION_TEXT, SHARE_PATH, ACTIVITY_PATH, ACTIVITY_REPLY_TEXT } from './threads-fixture.mjs';
+import { THREADS_REPLY_GLYPH, THREADS_LIKE_GLYPH, THREADS_REPOST_GLYPH, THREADS_BOOKMARK_GLYPH, COUNTDOWN_GLYPH, ROUNDED_THREADS_SHARE_GLYPH, THREADS_REPLIED_GLYPH } from '../fixtures/threads-native-share-glyph.mjs';
 
 const modalSelector = '#tm-post-media-modal';
 
@@ -95,6 +96,60 @@ test('reply detail tools copy only the addressed reply and exclude parent media'
     await expect(page.locator(`${modalSelector} .tm-modal-subtitle`)).toContainText('REPLY456');
 });
 
+test('a post quoting another post with media lists only its own carousel', async ({ page }) => {
+    await acceptDisclosure(page, QUOTE_PATH);
+    const quoting = page.locator('#quoting-post');
+    const tool = quoting.locator('.tm-post-media-tool-button');
+    await expect(tool).toHaveCount(1);
+    await expect(page.locator('#quoted-post .tm-post-media-tool-button')).toHaveCount(0);
+    await tool.click();
+    await expect(page.locator(`${modalSelector} .tm-item`)).toHaveCount(2);
+    const sources = await page.locator(`${modalSelector} .tm-item img`).evaluateAll((images) => images.map((image) => image.getAttribute('src')));
+    expect(sources[0]).toMatch(/quoting-first\.jpg/);
+    expect(sources[1]).toMatch(/quoting-second\.jpg/);
+    await expect(page.locator(`${modalSelector} .tm-modal-subtitle`)).toContainText('QUOTE123');
+    await page.keyboard.press('Escape');
+    await page.locator('#quoting-post > .native-actions .tm-post-copy-tool-button').click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('Quoting post with its own carousel.');
+    await page.locator('#quoted-post .tm-post-copy-tool-button').click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('Quoted post text.');
+});
+
+test('the share sheet clean link stays until the sheet really closes', async ({ page }) => {
+    await acceptDisclosure(page, SHARE_PATH);
+    await page.locator('#share-post .native-actions button[aria-label="Share"]').click();
+    const cleanItem = page.locator('#share-sheet .tm-clean-link-menu-item[role="button"]');
+    await expect(cleanItem).toBeVisible();
+    // Press on the backdrop and drag onto the sheet: the sheet stays open,
+    // and so does the clean link.
+    await page.mouse.move(80, 600);
+    await page.mouse.down();
+    await expect(cleanItem).toBeVisible();
+    await page.mouse.move(300, 280, { steps: 5 });
+    await page.mouse.up();
+    await expect(page.locator('#share-sheet')).toBeVisible();
+    await expect(cleanItem).toBeVisible();
+    await cleanItem.click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(`${ORIGIN}${SHARE_PATH}`);
+
+    // A completed click on the backdrop closes the sheet; the clean link goes with it.
+    await page.locator('#share-post .native-actions button[aria-label="Share"]').click();
+    await expect(cleanItem).toBeVisible();
+    await page.mouse.move(80, 600);
+    await page.mouse.down();
+    await expect(cleanItem).toBeVisible();
+    await page.mouse.up();
+    await expect(page.locator('#share-sheet')).toHaveCount(0);
+    await expect(page.locator('.tm-clean-link-menu-item')).toHaveCount(0);
+});
+
+test('copy uses the caption as written when the page shows the same text', async ({ page }) => {
+    await acceptDisclosure(page, CAPTION_PATH);
+    await page.locator('#caption-post .tm-post-copy-tool-button').click();
+    // Windows native clipboard stores line endings as CRLF.
+    await expect.poll(async () => (await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, '\n')).toBe(CAPTION_TEXT);
+});
+
 test('Japanese native rounded share icon supports unique copy, link and media tools', async ({ page }) => {
     await acceptDisclosure(page, JAPANESE_PATH);
     await expect(page.getByRole('button', { name: 'シェアする', exact: true })).toBeVisible();
@@ -120,6 +175,7 @@ test('copy excludes scrolled music attachment lyrics and mixed ancestors in ever
     expect((await firstLyric.boundingBox()).y).toBeLessThan((await control.boundingBox()).y);
     for (const [lang, label] of [
         ['zh-Hant', '播放音樂'], ['zh-Hant', '暫停音樂'],
+        ['zh-Hant', '開啟音樂'], ['zh-Hant', '將音樂靜音'],
         ['en', 'Play music'], ['en', 'Pause music'],
         ['ja', '音楽を再生'], ['ja', '音楽を一時停止']
     ]) {
@@ -549,8 +605,10 @@ test('text-only and unresolved-video routes show an empty picker without stale m
         await expect(modal.locator('.tm-empty')).toHaveText('No downloadable images or videos were found in the main post.');
         await expect(modal.locator('[data-action="retry-failed"]')).toBeDisabled();
         await expect(modal.locator('.tm-batch-summary')).toBeEmpty();
-        await modal.locator('[data-action="download-all"]').click();
-        await expect(page.locator('#tm-target-downloader-toast')).toHaveText('No media selected.');
+        // Nothing to select or download: the batch controls are disabled.
+        for (const action of ['download-all', 'download-selected', 'select-all']) {
+            await expect(modal.locator(`[data-action="${action}"]`)).toBeDisabled();
+        }
         expect(await extensionWorker.evaluate(() => chrome.downloads.search({}))).toEqual([]);
         await page.keyboard.press('Escape');
         await expect(page.locator('.tm-post-media-tool-button')).toBeFocused();
@@ -559,6 +617,34 @@ test('text-only and unresolved-video routes show an empty picker without stale m
     await page.locator('.tm-post-media-tool-button').click();
     await expect(page.locator(`${modalSelector} .tm-item`)).toHaveCount(1);
     await expect(page.locator(`${modalSelector} [data-action="retry-failed"]`)).toBeDisabled();
+});
+
+test('keyboard still reaches the picker while a batch download keeps its buttons disabled', async ({ page, extensionWorker }) => {
+    await acceptDisclosure(page, MIXED_PATH);
+    // Hold every download start so the picker stays busy for the whole check,
+    // and nothing is fetched from a live CDN.
+    await extensionWorker.evaluate(() => {
+        chrome.downloads.download = () => new Promise(() => {});
+    });
+    const tool = page.locator('.tm-post-media-tool-button');
+    for (const action of ['download-all', 'download-selected']) {
+        // The held batch stays in progress, so each action starts on a fresh page.
+        if (action !== 'download-all') await page.reload();
+        await tool.click();
+        const modal = page.locator(modalSelector);
+        await expect(modal.locator('.tm-item')).toHaveCount(3);
+        if (action === 'download-selected') await modal.locator('.tm-item input[type="checkbox"]').first().check();
+        const button = modal.locator(`[data-action="${action}"]`);
+        await button.click();
+        await expect(button).toBeDisabled();
+        await expect(modal.locator('.tm-modal')).toBeFocused();
+        await page.keyboard.press('Tab');
+        await expect(modal.locator('.tm-close')).toBeFocused();
+        await page.keyboard.press('Shift+Tab');
+        await page.keyboard.press('Escape');
+        await expect(modal).toBeHidden();
+        await expect(tool).toBeFocused();
+    }
 });
 
 test('unselected media does not download and repeated dialog opens preserve a single accessible dialog', async ({ page, extensionWorker }) => {
@@ -570,8 +656,7 @@ test('unselected media does not download and repeated dialog opens preserve a si
         await expect(page.getByRole('dialog', { name: 'Threads Plugin' })).toHaveCount(1);
         await expect(modal.locator('.tm-close')).toBeFocused();
         await expect(modal.locator('.tm-item input:checked')).toHaveCount(0);
-        await modal.locator('[data-action="download-selected"]').click();
-        await expect(page.locator('#tm-target-downloader-toast')).toHaveText('No media selected.');
+        await expect(modal.locator('[data-action="download-selected"]')).toBeDisabled();
         await expect(modal.locator('[data-action="retry-failed"]')).toBeDisabled();
         await expect(modal.locator('.tm-batch-summary')).toBeEmpty();
         expect(await extensionWorker.evaluate(() => chrome.downloads.search({}))).toEqual([]);
@@ -580,4 +665,141 @@ test('unselected media does not download and repeated dialog opens preserve a si
         await expect(modal).toBeHidden();
         await expect(tool).toBeFocused();
     }
+});
+
+// Names each child of a native action row so placement can be asserted in order.
+async function actionRowOrder(row) {
+    return row.evaluate((el, glyphs) => [...el.children].map((child) => {
+        if (child.matches('.tm-post-link-tool-button') || child.querySelector('.tm-post-link-tool-button')) return 'link';
+        if (child.matches('.tm-post-copy-tool-button') || child.querySelector('.tm-post-copy-tool-button')) return 'copy';
+        if (child.matches('.tm-post-media-tool-button') || child.querySelector('.tm-post-media-tool-button')) return 'media';
+        const d = child.querySelector('svg path')?.getAttribute('d');
+        return glyphs[d] || 'unknown';
+    }), {
+        [THREADS_LIKE_GLYPH]: 'like', [THREADS_REPLY_GLYPH]: 'reply', [THREADS_REPOST_GLYPH]: 'repost',
+        [ROUNDED_THREADS_SHARE_GLYPH]: 'share', [THREADS_REPLIED_GLYPH]: 'replied', [THREADS_BOOKMARK_GLYPH]: 'bookmark', [COUNTDOWN_GLYPH]: 'countdown',
+        'M4 4h16v16H4z': 'like', 'M4 4l16 8-16 8 4-8z': 'share'
+    });
+}
+
+async function expectToolsInActionRow(post, order) {
+    const row = post.locator('.native-actions');
+    const composerRow = post.locator('.composer-row');
+    await expect(row).toBeVisible();
+    await expect(composerRow).toBeVisible();
+    await expect(composerRow.locator('[class*="tm-"]')).toHaveCount(0);
+    await expect(post.locator('.tm-post-link-tool-button')).toHaveCount(1);
+    await expect(post.locator('.tm-post-copy-tool-button')).toHaveCount(1);
+    await expect(row.locator('.tm-post-link-tool-button')).toHaveCount(1);
+    await expect(row.locator('.tm-post-copy-tool-button')).toHaveCount(1);
+    await expect(row.locator('.tm-post-media-tool-button')).toHaveCount(order.includes('media') ? 1 : 0);
+    expect(await actionRowOrder(row)).toEqual(order);
+}
+
+test('ephemeral post without a share button keeps all tools in the native action row', async ({ page, extensionWorker }) => {
+    await acceptDisclosure(page, GHOST_PATH);
+    await expect(page.locator('.tm-post-media-tool-button')).toHaveCount(1);
+    await expectToolsInActionRow(page.locator('#ghost-post'), ['like', 'reply', 'link', 'copy', 'media', 'countdown']);
+    await page.locator('.tm-post-copy-tool-button').click();
+    await expect.poll(async () => (await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, '\n')).toBe(GHOST_TEXT);
+    const copied = (await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, '\n');
+    expect(copied).not.toContain('還剩');
+    expect(copied).not.toContain('回覆');
+    await page.locator('.tm-post-link-tool-button').click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(`${ORIGIN}${GHOST_PATH}`);
+    await page.locator('.tm-post-media-tool-button').click();
+    await expect(page.locator(`${modalSelector} .tm-item`)).toHaveCount(0);
+    expect(await extensionWorker.evaluate(() => chrome.downloads.search({}))).toEqual([]);
+});
+
+test('close-friends post without a share button keeps all tools in the native action row', async ({ page }) => {
+    await acceptDisclosure(page, FRIEND_PATH);
+    await expect(page.locator('.tm-post-media-tool-button')).toHaveCount(1);
+    await expectToolsInActionRow(page.locator('#friend-post'), ['like', 'reply', 'link', 'copy', 'media', 'bookmark']);
+    await page.locator('.tm-post-copy-tool-button').click();
+    await expect.poll(async () => (await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, '\n')).toBe(FRIEND_TEXT);
+    await page.locator('.tm-post-link-tool-button').click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(`${ORIGIN}${FRIEND_PATH}`);
+    await page.locator('.tm-post-media-tool-button').click();
+    await expect(page.locator(`${modalSelector} .tm-item`)).toHaveCount(1);
+    await expect(page.locator(`${modalSelector} .tm-item img`)).toHaveAttribute('src', /friend-only\.jpg/);
+});
+
+test('a reply notification gets tools that copy only that reply', async ({ page }) => {
+    // No post page here, so no media tool appears after consent.
+    await page.goto(`${ORIGIN}${ACTIVITY_PATH}`);
+    await page.locator('#threads-plugin-disclosure-v1 [data-action="accept"]').click();
+    await expect(page.locator('#threads-plugin-disclosure-v1')).toHaveCount(0);
+    const row = page.locator('#activity-reply .native-actions');
+    await expect(row.locator('.tm-post-link-tool-button')).toHaveCount(1);
+    await expect(row.locator('.tm-post-copy-tool-button')).toHaveCount(1);
+    expect(await actionRowOrder(row)).toEqual(['like', 'reply', 'repost', 'share', 'link', 'copy']);
+    // A post by someone else, or two posts, cannot be tied to the block.
+    await page.waitForTimeout(1000);
+    await expect(page.locator('#activity-other-author [class*="tm-"]')).toHaveCount(0);
+    await expect(page.locator('#activity-two-posts [class*="tm-"]')).toHaveCount(0);
+    // A repost badge on the actor's picture is not an action row.
+    await expect(page.locator('#activity-repost-badge [class*="tm-"]')).toHaveCount(0);
+    const badgeRow = page.locator('#activity-badge-reply .native-actions');
+    expect(await actionRowOrder(badgeRow)).toEqual(['like', 'reply', 'repost', 'share', 'link', 'copy']);
+    await expect(page.locator('#activity-badge-reply [class*="tm-"]')).toHaveCount(2);
+    // A reply control labelled "已回覆" still counts as reply.
+    expect(await actionRowOrder(page.locator('#activity-replied .native-actions'))).toEqual(['like', 'unknown', 'repost', 'share', 'link', 'copy']);
+    expect(await actionRowOrder(page.locator('#activity-replied-shareless .native-actions'))).toEqual(['like', 'replied', 'link', 'copy']);
+    await expect(page.locator('.tm-post-link-tool-button')).toHaveCount(4);
+
+    await row.locator('.tm-post-link-tool-button').click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(`${ORIGIN}/@reply_friend/post/ACTREPLY1`);
+    await row.locator('.tm-post-copy-tool-button').click();
+    // Windows native clipboard stores line endings as CRLF.
+    await expect.poll(async () => (await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, '\n')).toBe(ACTIVITY_REPLY_TEXT);
+});
+
+test('feed tools sit once in each post row and copy the link of that same post', async ({ page }) => {
+    await page.goto(`${ORIGIN}${FEED_PATH}`);
+    await page.locator('#threads-plugin-disclosure-v1 [data-action="accept"]').click();
+    await expect(page.locator('#threads-plugin-disclosure-v1')).toHaveCount(0);
+    const posts = {
+        'feed-normal': { path: '/@feed_author/post/FEEDNORMAL1', order: ['like', 'unknown', 'share', 'link', 'copy'] },
+        'feed-ghost': { path: '/@ghost_author/post/FEEDGHOST1', order: ['like', 'reply', 'link', 'copy', 'countdown'] },
+        'feed-friend': { path: '/@friend_author/post/FEEDFRIEND1', order: ['like', 'reply', 'link', 'copy', 'bookmark'] },
+        'feed-glyph': { path: '/@glyph_author/post/FEEDGLYPH1', order: ['like', 'reply', 'repost', 'share', 'link', 'copy'] },
+        'feed-repost': { path: '/@repost_author/post/FEEDREPOST1', order: ['like', 'reply', 'repost', 'link', 'copy', 'bookmark'] },
+        'feed-wide-reply': { path: '/@wide_author/post/FEEDWIDE1', order: ['like', 'reply', 'repost', 'share', 'link', 'copy'] },
+        'feed-quoting': { path: '/@quoting_author/post/FEEDQUOTING1', order: ['like', 'unknown', 'share', 'link', 'copy'] },
+        'feed-quoted': { path: '/@quoted_author/post/FEEDQUOTED1', order: ['like', 'unknown', 'share', 'link', 'copy'] },
+        'feed-wrapped-quote': { path: '/@quoted_author/post/FEEDWRAPQUOTE1', order: ['like', 'unknown', 'share', 'link', 'copy'] },
+        'feed-ghost-card': { path: '/@ghost_author/post/FEEDGHOSTCARD1', order: ['like', 'reply', 'link', 'copy', 'countdown'] }
+    };
+    // The wrapped post's row sits inside a time-less wrapper next to its quote.
+    const wrapped = { path: '/@wrapped_author/post/FEEDWRAPPED1', row: '#feed-wrapper > .native-actions', order: ['like', 'unknown', 'share', 'link', 'copy'] };
+    const count = Object.keys(posts).length + 1;
+    await expect(page.locator('.tm-post-link-tool-button')).toHaveCount(count);
+    await expect(page.locator('.tm-post-copy-tool-button')).toHaveCount(count);
+    await expect(page.locator('.tm-post-media-tool-button')).toHaveCount(0);
+    const check = async () => {
+        for (const [id, { order }] of Object.entries(posts)) {
+            const row = page.locator(`#${id} > .native-actions`);
+            await expect(row.locator('.tm-post-link-tool-button'), id).toHaveCount(1);
+            await expect(row.locator('.tm-post-copy-tool-button'), id).toHaveCount(1);
+            expect(await actionRowOrder(row), id).toEqual(order);
+        }
+        await expect(page.locator(`${wrapped.row} .tm-post-link-tool-button`)).toHaveCount(1);
+        expect(await actionRowOrder(page.locator(wrapped.row))).toEqual(wrapped.order);
+        await expect(page.locator('.embedded-card [class*="tm-"]')).toHaveCount(0);
+        // The quoting post's own row holds only its own tools.
+        await expect(page.locator('#feed-quoting > .native-actions [class*="tm-"]')).toHaveCount(2);
+        await expect(page.locator('.composer-row [class*="tm-"]')).toHaveCount(0);
+    };
+    await check();
+    await page.waitForTimeout(1500);
+    await check();
+    for (const [id, { path }] of Object.entries(posts)) {
+        await page.locator(`#${id} > .native-actions .tm-post-link-tool-button`).click();
+        await expect.poll(() => page.evaluate(() => navigator.clipboard.readText()), id).toBe(`${ORIGIN}${path}`);
+    }
+    await page.locator(`${wrapped.row} .tm-post-link-tool-button`).click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(`${ORIGIN}${wrapped.path}`);
+    await page.locator('#feed-quoted > .native-actions .tm-post-copy-tool-button').click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('Feed quoted post.');
 });

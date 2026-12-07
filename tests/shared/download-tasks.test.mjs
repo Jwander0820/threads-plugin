@@ -95,3 +95,39 @@ test('object outcomes distinguish browser handoff from completion and never trea
         ['success', 'completed'], ['success', 'completed'], ['success', 'started'], ['failed', undefined]
     ]);
 });
+
+test('items queued during a run are downloaded after the original ones, once each', async () => {
+    const queue = [];
+    const downloaded = [];
+    const result = await runDownloadTasks({
+        items: [{ key: 'a' }, { key: 'b' }],
+        resolveItem: async (item) => item,
+        downloadItem: async (item) => {
+            downloaded.push(item.key);
+            // Queued while the last original item is downloading, plus a
+            // duplicate of an original item and of a queued one.
+            if (item.key === 'b') queue.push({ key: 'c' }, { key: 'a' }, { key: 'c' });
+            return true;
+        },
+        takeQueuedItems: () => queue.splice(0)
+    });
+    assert.deepEqual(downloaded, ['a', 'b', 'c']);
+    assert.deepEqual(result.counts, { success: 3, failed: 0, not_found: 0, cancelled: 0 });
+    assert.equal(result.completed, true);
+});
+
+test('queued items never start after the run was stopped', async () => {
+    const controller = new AbortController();
+    const queue = [{ key: 'late' }];
+    const downloaded = [];
+    const result = await runDownloadTasks({
+        items: [{ key: 'a' }],
+        signal: controller.signal,
+        resolveItem: async (item) => item,
+        downloadItem: async (item) => { downloaded.push(item.key); controller.abort(); return true; },
+        takeQueuedItems: () => queue.splice(0)
+    });
+    assert.deepEqual(downloaded, ['a']);
+    assert.equal(queue.length, 1);
+    assert.equal(result.completed, false);
+});

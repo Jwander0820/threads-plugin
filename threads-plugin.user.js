@@ -3,7 +3,7 @@
 // @name:zh-TW   Threads Plugin
 // @name:en      Threads Plugin
 // @namespace    https://github.com/Jwander0820
-// @version      5.4.1
+// @version      5.5.0
 // @description  Download images and videos from Threads posts, select media in batches, copy post text, and copy links with tracking parameters removed.
 // @description:zh-TW 為 Threads 貼文提供圖片與影片下載、批次資源選擇、貼文文字複製，以及去除追蹤碼的連結複製功能。
 // @description:en Download images and videos from Threads posts, select media in batches, copy post text, and copy links with tracking parameters removed.
@@ -155,7 +155,7 @@
   var VIDEO_EXTENSIONS = /* @__PURE__ */ new Set(["mp4", "m4v", "mov", "webm"]);
   var MEDIA_URL_MAX_LENGTH = 8192;
   function sanitizeMediaFilenamePart(value) {
-    const cleaned = String(value || "unknown").replace(/^@/, "").replace(/[\\/:*?\x22<>|]+/g, "_").replace(/\s+/g, "_").replace(/_+/g, "_");
+    const cleaned = String(value || "unknown").replace(/^@/, "").replace(/[\\/:*?\x22<>|\s\x00-\x1f]+/g, "_");
     return cleaned || "unknown";
   }
   function defaultBaseUrl() {
@@ -277,12 +277,39 @@
     if (currentScope.routeKey === nextRouteKey) return { ...currentScope, changed: false };
     return { routeKey: nextRouteKey, changed: true };
   }
+  function getMetaVideoAssetId(parsed) {
+    const efg = parsed.searchParams.get("efg");
+    if (!efg || efg.length > 2048 || typeof atob !== "function") return "";
+    try {
+      const decoded = JSON.parse(atob(efg.replace(/-/g, "+").replace(/_/g, "/")));
+      const assetId = String(decoded?.xpv_asset_id ?? "");
+      return /^\d{3,32}$/.test(assetId) ? assetId : "";
+    } catch {
+      return "";
+    }
+  }
+  var identityAliasCache = /* @__PURE__ */ new Map();
+  var IDENTITY_ALIAS_CACHE_LIMIT = 512;
   function getMediaUrlIdentityAliases(url) {
+    const key = typeof url === "string" ? url : "";
+    if (key && identityAliasCache.has(key)) return identityAliasCache.get(key);
+    const aliases = Object.freeze(computeMediaUrlIdentityAliases(url));
+    if (key) {
+      identityAliasCache.set(key, aliases);
+      if (identityAliasCache.size > IDENTITY_ALIAS_CACHE_LIMIT) {
+        identityAliasCache.delete(identityAliasCache.keys().next().value);
+      }
+    }
+    return aliases;
+  }
+  function computeMediaUrlIdentityAliases(url) {
     const validated = validateMediaUrl(url);
     if (!validated.ok) return [];
     try {
       const parsed = new URL(validated.url);
       const aliases = [];
+      const videoAssetId = validated.type === "video" ? getMetaVideoAssetId(parsed) : "";
+      if (videoAssetId) aliases.push(`meta-video-asset:${videoAssetId}`);
       const cacheKey = parsed.searchParams.get("ig_cache_key");
       if (cacheKey) aliases.push(`ig:${cacheKey}`);
       const stableParams = Array.from(parsed.searchParams.entries()).filter(([key]) => key.toLowerCase() !== "ig_cache_key").filter(([key]) => !VOLATILE_MEDIA_QUERY_KEYS.has(key.toLowerCase())).filter(([key]) => !key.toLowerCase().startsWith("_nc_")).sort(([aKey, aValue], [bKey, bValue]) => aKey.localeCompare(bKey) || aValue.localeCompare(bValue));
@@ -414,28 +441,37 @@
     }).filter((candidate) => candidate.validated.ok).sort((a, b) => b.score - a.score)[0]?.validated.url || null;
   }
   function collectStructuredMediaUrls(value, inheritedPostCode = null) {
-    const records = [];
-    const recordKeys = /* @__PURE__ */ new Set();
+    const entries = [];
+    const recordOwners = /* @__PURE__ */ new Map();
     const visited = /* @__PURE__ */ new WeakSet();
-    const addRecord = (type, rawUrl, postId, preserveDuplicateSlot = false, previewUrl = null) => {
+    let nextSlotGroup = 0;
+    const addRecord = (type, rawUrl, postId, slotGroup = null, previewUrl = null) => {
       if (!postId) return;
       const validated = validateMediaUrl(rawUrl, type);
       if (!validated.ok) return;
-      const identity = getMediaUrlIdentity(validated.url);
-      const key = `${postId}:${type}:${identity || validated.url}`;
-      if (!preserveDuplicateSlot && recordKeys.has(key)) return;
-      recordKeys.add(key);
-      records.push({ type, url: validated.url, postId, ...previewUrl ? { previewUrl } : {} });
+      const aliases = getMediaUrlIdentityAliases(validated.url);
+      const keys = (aliases.length ? aliases : [validated.url]).map((alias) => `${postId}:${type}:${alias}`);
+      const owners = keys.filter((key) => recordOwners.has(key)).map((key) => recordOwners.get(key));
+      if (owners.length && (slotGroup === null || owners.some((owner) => owner !== null && owner !== slotGroup))) {
+        return;
+      }
+      keys.forEach((key) => {
+        if (recordOwners.get(key) == null) recordOwners.set(key, slotGroup);
+      });
+      entries.push({
+        record: { type, url: validated.url, postId, ...previewUrl ? { previewUrl } : {} },
+        slotGroup
+      });
     };
-    const visit = (node, postCode, depth, preserveDuplicateSlots = false) => {
+    const visit = (node, postCode, depth, slotGroup = null) => {
       if (!node || depth > 40) return;
       if (Array.isArray(node)) {
-        node.forEach((child) => visit(child, postCode, depth + 1, preserveDuplicateSlots));
+        node.forEach((child) => visit(child, postCode, depth + 1, slotGroup));
         return;
       }
       if (typeof node !== "object" || visited.has(node)) return;
       visited.add(node);
-      const nextPostCode = preserveDuplicateSlots && postCode || getPostCodeFromObject(node) || postCode;
+      const nextPostCode = slotGroup !== null && postCode || getPostCodeFromObject(node) || postCode;
       const hasCarouselMedia = Array.isArray(node.carousel_media) && node.carousel_media.length > 0;
       if (!hasCarouselMedia) {
         const renditionVideoUrl = pickBestStructuredMediaUrl(node.video_versions, "video");
@@ -443,11 +479,11 @@
         const videoUrl = renditionVideoUrl || directVideoUrl;
         const imageCandidates = node.image_versions2?.candidates || node.image_versions?.candidates;
         const imageUrl = pickBestStructuredMediaUrl(imageCandidates, "image") || pickBestStructuredMediaUrl(["display_url", "image_url", "thumbnail_src", "thumbnail_url"].map((key) => node[key]), "image");
-        if (videoUrl) addRecord("video", videoUrl, nextPostCode, preserveDuplicateSlots, imageUrl);
-        if (!videoUrl && imageUrl) addRecord("image", imageUrl, nextPostCode, preserveDuplicateSlots);
+        if (videoUrl) addRecord("video", videoUrl, nextPostCode, slotGroup, imageUrl);
+        if (!videoUrl && imageUrl) addRecord("image", imageUrl, nextPostCode, slotGroup);
         if (!videoUrl && !imageUrl) {
           ["display_url", "image_url", "thumbnail_src", "thumbnail_url"].forEach((key) => {
-            if (typeof node[key] === "string") addRecord("image", node[key], nextPostCode, preserveDuplicateSlots);
+            if (typeof node[key] === "string") addRecord("image", node[key], nextPostCode, slotGroup);
           });
         }
       }
@@ -464,14 +500,59 @@
           "video_versions"
         ].includes(key)) return;
         if (["author", "owner", "profile", "user"].includes(key)) return;
-        const crossesPostBoundary = /(?:parent_post|quoted|reply_to|repost)/i.test(key);
+        const ownsAttachedMedia = key === "linked_inline_media" || key === "quoted_attachment_post";
+        const crossesPostBoundary = !ownsAttachedMedia && /(?:parent_post|quoted|reply_to|repost)/i.test(key);
         const childPostCode = crossesPostBoundary ? null : nextPostCode;
-        const childPreservesDuplicateSlots = !crossesPostBoundary && (preserveDuplicateSlots || key === "carousel_media" || key === "linked_inline_media");
-        visit(child, childPostCode, depth + 1, childPreservesDuplicateSlots);
+        let childSlotGroup = null;
+        if (!crossesPostBoundary) {
+          childSlotGroup = key === "carousel_media" || ownsAttachedMedia ? nextSlotGroup++ : slotGroup;
+        }
+        visit(child, childPostCode, depth + 1, childSlotGroup);
       });
     };
     visit(value, inheritedPostCode, 0);
-    return records;
+    const slotAliases = /* @__PURE__ */ new Map();
+    const posterGroups = /* @__PURE__ */ new Map();
+    const rememberAliases = (map, key, url, value2) => {
+      getMediaUrlIdentityAliases(url).forEach((alias) => {
+        const mapKey = `${key}:${alias}`;
+        if (!map.has(mapKey)) map.set(mapKey, /* @__PURE__ */ new Set());
+        map.get(mapKey).add(value2);
+      });
+    };
+    entries.forEach(({ record, slotGroup }) => {
+      if (slotGroup === null) return;
+      rememberAliases(slotAliases, `${record.postId}:${record.type}`, record.url, slotGroup);
+      if (record.type === "video" && record.previewUrl) {
+        rememberAliases(posterGroups, record.postId, record.previewUrl, slotGroup);
+      }
+    });
+    return entries.filter(({ record, slotGroup }) => {
+      const aliases = getMediaUrlIdentityAliases(record.url);
+      if (slotGroup === null && aliases.some((alias) => slotAliases.has(`${record.postId}:${record.type}:${alias}`))) {
+        return false;
+      }
+      return record.type !== "image" || !aliases.some((alias) => Array.from(posterGroups.get(`${record.postId}:${alias}`) || []).some((group) => group !== slotGroup));
+    }).map(({ record }) => record);
+  }
+  function collectPostCaptions(value, limit = 400) {
+    const captions = /* @__PURE__ */ new Map();
+    const visited = /* @__PURE__ */ new WeakSet();
+    const visit = (node, depth) => {
+      if (!node || typeof node !== "object" || depth > 40 || visited.has(node) || captions.size >= limit) return;
+      visited.add(node);
+      if (Array.isArray(node)) {
+        node.forEach((child) => visit(child, depth + 1));
+        return;
+      }
+      const text = node.caption?.text;
+      if (typeof text === "string" && text.trim() && isLikelyPostCode(node.code) && !captions.has(node.code)) {
+        captions.set(node.code, text);
+      }
+      Object.values(node).forEach((child) => visit(child, depth + 1));
+    };
+    visit(value, 0);
+    return captions;
   }
   function mergeStructuredMediaRecords(current, incoming) {
     const base = incoming.length >= current.length ? incoming : current;
@@ -489,7 +570,62 @@
   // src/shared/post-text.js
   function getRenderedText(element) {
     if (!element) return "";
-    return String(element.innerText || "").replace(/\r\n?/g, "\n").replace(/^\n+|\n+$/g, "");
+    return expandShortenedLinks(element, String(element.innerText || "").replace(/\r\n?/g, "\n").replace(/^\n+|\n+$/g, ""));
+  }
+  function getExternalLinkTarget(link) {
+    try {
+      const href = String(link.getAttribute?.("href") || link.href || "");
+      const url = new URL(href, "https://www.threads.com");
+      if (/^l\.threads\.(?:com|net)$/i.test(url.hostname)) {
+        const target = new URL(url.searchParams.get("u") || "");
+        return /^https?:$/.test(target.protocol) ? target.href : "";
+      }
+      if (!/^https?:\/\//i.test(href) || /(?:^|\.)threads\.(?:com|net)$/i.test(url.hostname)) return "";
+      return url.href;
+    } catch {
+      return "";
+    }
+  }
+  function safeDecodeUri(value) {
+    try {
+      return decodeURI(value);
+    } catch {
+      return value;
+    }
+  }
+  function isThreadsShownAddress(shown, target) {
+    const bare = safeDecodeUri(target).replace(/^https?:\/\//i, "").replace(/^www\./i, "").toLowerCase();
+    const text = shown.toLowerCase();
+    const cut = text.replace(/(?:\u2026|\.{3})$/, "");
+    if (cut !== text) return cut.length > 0 && bare.startsWith(cut);
+    return bare === text || bare === `${text}/`;
+  }
+  function expandShortenedLinks(element, text) {
+    const links = element.matches?.("a[href]") ? [element] : Array.from(element.querySelectorAll?.("a[href]") || []);
+    let result = text;
+    let from = 0;
+    for (const link of links) {
+      const shown = String(link.innerText ?? link.textContent ?? "").trim();
+      const target = shown ? getExternalLinkTarget(link) : "";
+      if (!target || !isThreadsShownAddress(shown, target)) continue;
+      const at = result.indexOf(shown, from);
+      if (at < 0) continue;
+      result = result.slice(0, at) + target + result.slice(at + shown.length);
+      from = at + target.length;
+    }
+    return result;
+  }
+  var compactText = (text) => String(text || "").replace(/[\s\u200b-\u200d\u2060\ufeff]+/g, "");
+  var MAX_SHOWN_LABEL_LENGTH = 40;
+  function preferAuthoredCaption(shownText, caption) {
+    const authored = String(caption || "").trim();
+    const shown = compactText(shownText);
+    const written = compactText(authored);
+    if (!written || !shown) return shownText;
+    if (shown.includes(written) && shown.length - written.length <= MAX_SHOWN_LABEL_LENGTH) return authored;
+    const beginning = shown.replace(/(?:\u2026|\.{3})$/, "");
+    if (beginning.length >= 12 && written.startsWith(beginning)) return authored;
+    return shownText;
   }
   function escapeRegExp(text) {
     return String(text || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -571,7 +707,7 @@
   function isThreadsMusicPlaybackControl(element) {
     if (!element?.matches?.("button,[role=button]")) return false;
     const label = String(element.getAttribute?.("aria-label") || "").trim();
-    return /^(?:播放|暫停|暂停)音[樂乐]$/.test(label) || /^(?:play|pause)\s+music$/i.test(label) || /^(?:音楽を再生|音楽を一時停止)$/.test(label);
+    return /^(?:(?:播放|暫停|暂停|開啟|开启)音[樂乐]|將音樂靜音|将音乐静音)$/.test(label) || /^(?:play|pause|mute|unmute)\s+music$/i.test(label) || /^(?:音楽を再生|音楽を一時停止|音楽をミュート|音楽のミュートを解除)$/.test(label);
   }
   function getThreadsMusicAttachmentTop(root, attachments) {
     const rootRect = root.getBoundingClientRect();
@@ -679,9 +815,10 @@
       }
       return false;
     }
-    function isExcludedPostBlockTextElement(element, root, boundaryTop, postInfo, musicAttachments) {
+    function isExcludedPostBlockTextElement(element, root, boundaryTop, postInfo, musicAttachments, layout = {}) {
       if (!element || !root.contains(element)) return true;
       if (isInsideNestedPostBlock(element, root)) return true;
+      if ((layout.previewCards || []).some((card) => card.contains?.(element))) return true;
       if (musicAttachments.some((attachment) => attachment.contains?.(element) || isThreadsMusicPlaybackControl(attachment) && element.contains(attachment))) return true;
       if (isPostHeaderMetadataTextElement(element, root)) return true;
       if (isInlinePostHeaderMetadataTextElement(element, root)) return true;
@@ -712,6 +849,10 @@
       if (containsPostMediaImage) return true;
       const rect = element.getBoundingClientRect();
       if (!isVisibleTextRect(rect) || rect.top >= boundaryTop || rect.bottom <= root.getBoundingClientRect().top) return true;
+      if (Number.isFinite(layout.headerTop) && rect.bottom <= layout.headerTop - 1) return true;
+      if (Number.isFinite(layout.headerBottom) && layout.headerColor && rect.top >= layout.headerBottom - 2 && rect.top <= layout.headerBottom + 32 && String(window.getComputedStyle(element)?.color || "") === layout.headerColor && /@[\w.]+/.test(element.innerText || "") && !element.querySelector?.("a[href]")) {
+        return true;
+      }
       const text = getRenderedText(element);
       if (!text) return true;
       if (postInfo?.author && text.replace(/^@/, "") === postInfo.author.replace(/^@/, "")) return true;
@@ -719,8 +860,8 @@
       if (/^\d+\s*(秒|分鐘?|分|小時|天|週|周|個月|月|年)\s*$/.test(text)) return true;
       return false;
     }
-    function getPostBodyText(element, musicAttachments) {
-      if (!musicAttachments.some((attachment) => element.contains(attachment))) {
+    function getPostBodyText(element, skippedRegions) {
+      if (!skippedRegions.some((region) => element.contains(region))) {
         return getRenderedPostText(element, window);
       }
       function readCaption(node) {
@@ -729,9 +870,9 @@
           const whiteSpace = window.getComputedStyle(node.parentElement)?.whiteSpace;
           return /^(?:normal|nowrap)$/.test(whiteSpace) ? text2.replace(/\s+/g, " ") : text2;
         }
-        if (musicAttachments.some((attachment) => attachment.contains?.(node))) return "";
+        if (skippedRegions.some((region) => region.contains?.(node))) return "";
         if (node.matches?.("button,[role=button],nav") || node.closest?.(injectedUiSelector)) return "";
-        if (!musicAttachments.some((attachment) => node.contains?.(attachment))) {
+        if (!skippedRegions.some((region) => node.contains?.(region))) {
           return getRenderedPostText(node, window);
         }
         let text = "";
@@ -765,13 +906,48 @@
       if (text.length <= 2) score -= 80;
       return score;
     }
+    function getLinkPreviewCards(root) {
+      return Array.from(root.querySelectorAll?.("a[href]") || []).filter((link) => {
+        let host = "";
+        try {
+          host = new URL(link.getAttribute?.("href") || "", "https://www.threads.com").hostname.toLowerCase();
+        } catch {
+          return false;
+        }
+        const leavesThreads = /^l\.threads\.(?:com|net)$/.test(host) || !/(?:^|\.)threads\.(?:com|net)$/.test(host);
+        if (!leavesThreads) return false;
+        const display = window.getComputedStyle?.(link)?.display || "inline";
+        return display !== "inline" || Boolean(link.querySelector?.('img, [dir="auto"]'));
+      });
+    }
+    function getPostHeaderTime(root, postInfo) {
+      if (!postInfo?.postId) return null;
+      return Array.from(root.querySelectorAll?.("time") || []).find((node) => {
+        const link = node.closest?.("a[href]");
+        return parsePostInfoFromUrl(link?.getAttribute?.("href") || "")?.postId === postInfo.postId && !isInsideNestedPostBlock(node, root);
+      }) || null;
+    }
     function extractPostBlockText(root, actionBar) {
       if (!root) return "";
       const musicAttachments = getMusicAttachments(root);
       const boundaryTop = getPostBlockTextBoundary(root, actionBar, musicAttachments);
       const postInfo = findBestPostInfoInNode(root, actionBar || root, true) || findPostInfoInNode(root);
-      const collectCandidates = (elements) => elements.filter((element) => !isExcludedPostBlockTextElement(element, root, boundaryTop, postInfo, musicAttachments)).map((element) => {
-        const text = getPostBodyText(element, musicAttachments);
+      const previewCards = getLinkPreviewCards(root);
+      const headerTime = getPostHeaderTime(root, postInfo);
+      const headerTimeRect = headerTime?.getBoundingClientRect?.();
+      const layout = {
+        previewCards,
+        headerTop: Number.isFinite(Number(headerTimeRect?.top)) ? Number(headerTimeRect.top) : null,
+        headerBottom: Number.isFinite(Number(headerTimeRect?.bottom)) ? Number(headerTimeRect.bottom) : null,
+        headerColor: headerTime ? String(window.getComputedStyle(headerTime)?.color || "") : ""
+      };
+      const skippedRegions = [
+        ...musicAttachments,
+        ...previewCards,
+        ...actionBar && root.contains(actionBar) && actionBar !== root ? [actionBar] : []
+      ];
+      const collectCandidates = (elements) => elements.filter((element) => !isExcludedPostBlockTextElement(element, root, boundaryTop, postInfo, musicAttachments, layout)).map((element) => {
+        const text = getPostBodyText(element, skippedRegions);
         return {
           element,
           text,
@@ -790,15 +966,27 @@
       orderedCandidates.forEach((item) => {
         const text = item.text;
         if (!text) return;
-        if (fragments.some((fragment) => fragment === text || fragment.includes(text))) return;
+        if (fragments.some((fragment) => fragment.text === text || fragment.text.includes(text))) return;
         for (let index = fragments.length - 1; index >= 0; index -= 1) {
-          if (text.includes(fragments[index])) {
+          if (text.includes(fragments[index].text)) {
             fragments.splice(index, 1);
           }
         }
-        fragments.push(text);
+        fragments.push({ text, rect: item.rect, element: item.element });
       });
-      return fragments.join("\n");
+      return fragments.reduce((joined, fragment, index) => {
+        if (index === 0) return fragment.text;
+        const separator = isParagraphGap(fragments[index - 1], fragment) ? "\n\n" : "\n";
+        return joined + separator + fragment.text;
+      }, "");
+    }
+    function isParagraphGap(previous, next) {
+      const previousBottom = Number(previous.rect?.bottom ?? previous.rect?.top + previous.rect?.height);
+      const nextTop = Number(next.rect?.top);
+      if (!Number.isFinite(previousBottom) || !Number.isFinite(nextTop)) return false;
+      const gap = nextTop - previousBottom;
+      const lineHeight = Number.parseFloat(window.getComputedStyle?.(next.element)?.lineHeight) || Number.parseFloat(window.getComputedStyle?.(next.element)?.fontSize) * 1.3 || 20;
+      return gap >= Math.max(4, lineHeight * 0.4) && gap <= lineHeight * 3;
     }
     return { extractPostBlockText, getPostBlockTextBoundary };
   }
@@ -860,38 +1048,58 @@
     const smallerArea = Math.min(a.width * a.height, b.width * b.height);
     return smallerArea > 0 && overlapArea / smallerArea > 0.45;
   }
-  function getModalItemIdentity(item, rectKey) {
-    const resolvedKey = getMediaUrlIdentity(item.resolvedUrl);
-    if (resolvedKey) return `${item.type}:${resolvedKey}`;
-    const previewKey = getMediaUrlIdentity(item.previewUrl);
-    if (previewKey) return `${item.type}:${previewKey}`;
-    return `${item.type}:rect:${rectKey}`;
+  function getModalItemIdentityKeys(item) {
+    const resolvedAliases = getMediaUrlIdentityAliases(item.resolvedUrl);
+    if (resolvedAliases.length) return resolvedAliases.map((alias) => `${item.type}:${alias}`);
+    const previewAliases = getMediaUrlIdentityAliases(item.previewUrl);
+    if (previewAliases.length) return previewAliases.map((alias) => `${item.type}:${alias}`);
+    const rect = item.element?.getBoundingClientRect?.() || { left: item.indexHint || 0, top: item.indexHint || 0, width: 0, height: 0 };
+    const rectKey = [
+      Math.round(rect.left / 12),
+      Math.round(rect.top / 12),
+      Math.round(rect.width / 12),
+      Math.round(rect.height / 12)
+    ].join(":");
+    return [`${item.type}:rect:${rectKey}`];
   }
   function dedupeModalItems(items) {
-    const structuredSlots = [];
-    const itemByKey = /* @__PURE__ */ new Map();
-    items.forEach((item) => {
-      if (!item.resolvedUrl) return;
-      if (Number.isInteger(item.structuredSlotIndex)) {
-        structuredSlots.push(item);
+    const candidates = items.filter((item) => item.resolvedUrl);
+    const isStructuredSlot = (item) => Number.isInteger(item.structuredSlotIndex);
+    const posterAliases = new Set(candidates.filter((item) => item.type === "video" && item.previewUrl).flatMap((item) => getMediaUrlIdentityAliases(item.previewUrl)));
+    const kept = [];
+    const keptIndexByKey = /* @__PURE__ */ new Map();
+    const rememberKeys = (keys, index) => keys.forEach((key) => {
+      if (!keptIndexByKey.has(key)) keptIndexByKey.set(key, index);
+    });
+    candidates.filter(isStructuredSlot).forEach((item) => {
+      rememberKeys(getModalItemIdentityKeys(item), kept.length);
+      kept.push(item);
+    });
+    candidates.filter((item) => !isStructuredSlot(item)).forEach((item) => {
+      if (item.type === "image" && getMediaUrlIdentityAliases(item.resolvedUrl).some((alias) => posterAliases.has(alias))) {
         return;
       }
-      const rect = item.element?.getBoundingClientRect?.() || { left: item.indexHint || 0, top: item.indexHint || 0, width: 0, height: 0 };
-      const rectKey = [
-        Math.round(rect.left / 12),
-        Math.round(rect.top / 12),
-        Math.round(rect.width / 12),
-        Math.round(rect.height / 12)
-      ].join(":");
-      const key = getModalItemIdentity(item, rectKey);
-      const existing = itemByKey.get(key);
-      if (!existing || !existing.previewUrl && item.previewUrl) {
-        itemByKey.set(key, item);
+      const keys = getModalItemIdentityKeys(item);
+      const existingIndex = keys.map((key) => keptIndexByKey.get(key)).find((index) => index !== void 0);
+      if (existingIndex === void 0) {
+        rememberKeys(keys, kept.length);
+        kept.push(item);
+        return;
+      }
+      rememberKeys(keys, existingIndex);
+      const existing = kept[existingIndex];
+      if (!existing.previewUrl && item.previewUrl) {
+        kept[existingIndex] = isStructuredSlot(existing) ? { ...existing, previewUrl: item.previewUrl } : item;
       }
     });
-    return [...structuredSlots, ...itemByKey.values()].map((item, index) => {
+    return kept.map((item, index) => {
       const { structuredSlotIndex, ...publicItem } = item;
-      return { ...publicItem, index: index + 1, selected: false };
+      return {
+        ...publicItem,
+        ...isStructuredSlot(item) ? { slotPosition: structuredSlotIndex + 1 } : {},
+        index: index + 1,
+        selected: false
+      };
     });
   }
   function orderModalItemsFromStructuredMedia(structuredItems, fallbackItems) {
@@ -1022,6 +1230,17 @@
     downloadModalItems,
     getDownloadTaskKey
   }) {
+    let parkedFocusControl = null;
+    function isPostMediaModalOpen(modal) {
+      return Boolean(modal) && modal.dataset?.tmHidden !== "1";
+    }
+    function parkFocusInPostMediaModal(modal) {
+      if (!isPostMediaModalOpen(modal)) return false;
+      const dialog = modal.querySelector?.(".tm-modal");
+      if (typeof dialog?.focus !== "function") return false;
+      dialog.focus({ preventScroll: true });
+      return true;
+    }
     function ensurePostMediaModal() {
       let modal = document.getElementById(MODAL_ID);
       if (modal) return modal;
@@ -1029,7 +1248,7 @@
       modal.id = MODAL_ID;
       modal.dataset.tmHidden = "1";
       modal.innerHTML = `
-            <div class="tm-modal" role="dialog" aria-modal="true" aria-labelledby="tm-post-media-modal-title">
+            <div class="tm-modal" role="dialog" aria-modal="true" aria-labelledby="tm-post-media-modal-title" tabindex="-1">
                 <div class="tm-modal-head">
                     <div class="tm-head-text">
                         <div class="tm-modal-title" id="tm-post-media-modal-title">${escapeHtml(message("modalTitle"))}</div>
@@ -1124,11 +1343,13 @@
       close.title = message("close");
       close.setAttribute("aria-label", message("close"));
       modal.querySelector(".tm-select-label").textContent = message("selectAll");
+      const focusedRowControl = getFocusedListControlSelector(list);
       list.innerHTML = "";
       if (state.modalItems.length === 0) {
         list.innerHTML = `<div class="tm-empty">${escapeHtml(message("noMedia"))}</div>`;
         syncSelectAllState();
         updateDownloadResults();
+        restoreListFocus(modal, list, focusedRowControl);
         return;
       }
       state.modalItems.forEach((item, index) => {
@@ -1163,6 +1384,24 @@
       });
       syncSelectAllState();
       updateDownloadResults();
+      restoreListFocus(modal, list, focusedRowControl);
+    }
+    function getFocusedListControlSelector(list) {
+      const active = document.activeElement;
+      if (!active || !list?.contains?.(active)) return null;
+      const index = String(active.dataset?.index ?? "");
+      const action = String(active.dataset?.action ?? "");
+      const tag = String(active.tagName || "").toLowerCase();
+      if (!/^\d+$/.test(index) || !/^(button|input)$/.test(tag) || action && !/^[a-z-]+$/.test(action)) {
+        return "";
+      }
+      return `${tag}[data-index="${index}"]${action ? `[data-action="${action}"]` : ""}`;
+    }
+    function restoreListFocus(modal, list, selector) {
+      if (selector === null || !isPostMediaModalOpen(modal)) return;
+      const control = selector ? list.querySelector(selector) : null;
+      if (control && !control.disabled) control.focus({ preventScroll: true });
+      else parkFocusInPostMediaModal(modal);
     }
     function getModalItemsSnapshot(items) {
       return (items || []).map((item) => [
@@ -1290,6 +1529,7 @@
     function closePostMediaModal() {
       const modal = document.getElementById(MODAL_ID);
       if (modal) modal.dataset.tmHidden = "1";
+      parkedFocusControl = null;
       const returnFocus = state.modalReturnFocus;
       state.modalReturnFocus = null;
       if (returnFocus?.isConnected) returnFocus.focus?.();
@@ -1309,22 +1549,43 @@
       const selected = state.modalItems.filter((item) => item.selected).length;
       checkbox.checked = total > 0 && selected === total;
       checkbox.indeterminate = selected > 0 && selected < total;
+      checkbox.disabled = total === 0;
       const count = modal.querySelector(".tm-select-count");
       if (count) count.textContent = total > 0 ? `${selected} / ${total}` : "";
+      const busy = Boolean(state.batchDownloadInProgress);
+      const downloadSelected = modal.querySelector('[data-action="download-selected"]');
+      if (downloadSelected) downloadSelected.disabled = busy || selected === 0;
+      const downloadAll = modal.querySelector('[data-action="download-all"]');
+      if (downloadAll) downloadAll.disabled = busy || total === 0;
     }
     function getModalDownloadItems(items, downloadAll) {
       return items.filter((item) => downloadAll || item.selected);
     }
     function setBatchDownloadButtonsDisabled(disabled) {
       const modal = typeof document !== "undefined" ? document.getElementById?.(MODAL_ID) : null;
+      const active = document?.activeElement || null;
+      const items = state.modalItems || [];
+      const nothingSelected = !items.some((item) => item.selected);
       modal?.querySelectorAll?.('[data-action="download-selected"], [data-action="download-all"]').forEach((button) => {
-        button.disabled = disabled;
+        const idle = button.dataset?.action === "download-selected" ? nothingSelected : items.length === 0;
+        button.disabled = disabled || idle;
       });
       if (modal?.dataset) modal.dataset.tmBusy = disabled ? "1" : "0";
       const retry = modal?.querySelector?.('[data-action="retry-failed"]');
       if (retry) retry.disabled = disabled || !(state.batchResults || []).some(
         (result) => result.status === "failed" || result.status === "not_found"
       );
+      if (!isPostMediaModalOpen(modal)) return;
+      if (active?.disabled === true && modal.contains?.(active)) {
+        if (parkFocusInPostMediaModal(modal)) parkedFocusControl = active;
+        return;
+      }
+      if (disabled || !parkedFocusControl) return;
+      const control = parkedFocusControl;
+      parkedFocusControl = null;
+      if (!control.disabled && control.isConnected !== false && active === modal.querySelector?.(".tm-modal")) {
+        control.focus?.({ preventScroll: true });
+      }
     }
     function updateDownloadResults() {
       const modal = document?.getElementById?.(MODAL_ID);
@@ -1334,7 +1595,8 @@
         success: "downloadResultSuccess",
         failed: "downloadResultFailed",
         not_found: "downloadResultNotFound",
-        cancelled: "downloadResultCancelled"
+        cancelled: "downloadResultCancelled",
+        queued: "downloadResultQueued"
       };
       modal.querySelectorAll?.("[data-download-index]").forEach((node) => {
         const index = Number(node.dataset.downloadIndex);
@@ -1348,7 +1610,9 @@
       const summary = modal.querySelector?.(".tm-batch-summary");
       if (summary) {
         const counts = { success: 0, failed: 0, not_found: 0, cancelled: 0 };
-        for (const result of results) counts[result.status] += 1;
+        for (const result of results) {
+          if (Object.hasOwn(counts, result.status)) counts[result.status] += 1;
+        }
         const text = results.length ? message("downloadResultSummary", counts) : "";
         if (summary.textContent !== text) summary.textContent = text;
       }
@@ -1378,7 +1642,10 @@
     },
     delay = async () => {
     },
-    getKey = (item) => item.key
+    getKey = (item) => item.key,
+    // Items the person added while this run was going (a thumbnail clicked
+    // during a batch). They run after the original ones, once each.
+    takeQueuedItems = () => []
   }) {
     const canContinue = () => !signal?.aborted && isActive();
     const results = retryOnly ? previousResults.map((result) => ({ ...result })) : [];
@@ -1390,6 +1657,17 @@
       seen.add(key);
       return !retryOnly || RETRYABLE_STATUSES.has(previousByKey.get(key)?.status);
     });
+    const scheduled = new Set(selected.map(getKey));
+    const appendQueued = () => {
+      const queued = Array.from(takeQueuedItems() || []).filter((item) => {
+        const key = getKey(item);
+        if (scheduled.has(key)) return false;
+        scheduled.add(key);
+        return true;
+      });
+      selected.push(...queued);
+      return queued.length > 0;
+    };
     let completed = true;
     const record = (item, status, error, completion) => {
       const key = getKey(item);
@@ -1399,7 +1677,7 @@
       else results[existingIndex] = result;
       onResult(result, results.slice());
     };
-    for (let index = 0; index < selected.length; index += 1) {
+    for (let index = 0; index < selected.length || canContinue() && appendQueued(); index += 1) {
       const item = selected[index];
       if (!canContinue()) {
         completed = false;
@@ -1859,6 +2137,9 @@
     downloadRequested: "Download requested: {filename}",
     downloadStarted: "Download started: {filename}",
     downloadCompleted: "Download completed: {filename}",
+    downloadAlreadyRunning: "This media is already downloading. Wait for it to finish.",
+    downloadQueued: "Queued: it downloads after the current batch.",
+    downloadAlreadyInBatch: "This item is already in the current batch.",
     downloadFailed: "Download failed. Please retry or open the post link manually.",
     resolvingVideoUrl: "Resolving video URL...",
     videoUrlNotFound: "Could not get the video URL. Open the post or reload the page, then try again.",
@@ -1879,6 +2160,7 @@
     downloadResultFailed: "Failed — retry available",
     downloadResultNotFound: "Media not found — retry available",
     downloadResultCancelled: "Cancelled",
+    downloadResultQueued: "Queued",
     downloadResultSummary: "{success} successful · {failed} failed · {not_found} media not found · {cancelled} cancelled",
     selectAll: "Select All",
     postIdLabel: "Post ID",
@@ -1919,6 +2201,9 @@
     downloadRequested: "已提出下載要求：{filename}",
     downloadStarted: "已開始下載：{filename}",
     downloadCompleted: "下載完成：{filename}",
+    downloadAlreadyRunning: "這個媒體正在下載中，請等它完成。",
+    downloadQueued: "已排入佇列，這一批下載完後接著下載。",
+    downloadAlreadyInBatch: "這一項已經在這一批下載中。",
     downloadFailed: "下載失敗，請重試或手動開啟貼文連結。",
     resolvingVideoUrl: "正在解析影片 URL…",
     videoUrlNotFound: "無法取得影片網址，請點進該貼文或重新整理頁面後再試一次。",
@@ -1939,6 +2224,7 @@
     downloadResultFailed: "下載失敗，可重試",
     downloadResultNotFound: "找不到媒體，可重試",
     downloadResultCancelled: "已取消",
+    downloadResultQueued: "排隊中",
     downloadResultSummary: "成功 {success} 項・失敗 {failed} 項・找不到媒體 {not_found} 項・已取消 {cancelled} 項",
     selectAll: "全選",
     postIdLabel: "貼文 ID",
@@ -1979,7 +2265,6 @@
     const LINK_TOOL_CLASS = "tm-post-link-tool-button";
     const CLEAN_LINK_MENU_CLASS = "tm-clean-link-menu-item";
     const POST_BOUNDARY_SELECTOR = 'article,[role="article"],[data-pressable-container]';
-    const SHARE_SVG_CANDIDATE_SELECTOR = 'svg[aria-label],button svg,[role="button"] svg,a svg,[tabindex="0"] svg';
     const THREADS_SHARE_GLYPH_PREFIX_TOKENS = [
       "M",
       7.2474,
@@ -1992,6 +2277,12 @@
       1.53038,
       6.01431
     ];
+    const THREADS_REPLY_GLYPH_PREFIX_TOKENS = ["M", 12, 3, "a", 9, 9];
+    const THREADS_REPLY_GLYPH_RUN_TOKENS = ["c", 1.414, 0, 2.75, -0.325, 3.937, -0.904];
+    const THREADS_REPLIED_GLYPH_PREFIX_TOKENS = ["M", 12, 1, "C", 18.0654, 1, 23, 5.93457];
+    const THREADS_REPLIED_GLYPH_RUN_TOKENS = ["L", 22.9834, 21.8203];
+    const THREADS_REPOST_GLYPH_PREFIX_TOKENS = ["M", 4.516, 6.999, "a", 8.99, 8.99];
+    const THREADS_REPOST_GLYPH_RUN_TOKENS = ["C", 8.278, 1, 4.99, 2.848, 3, 5.674, "V", 3];
     const CLEAN_LINK_ICON_PATH = "M245.14 352.14c8.49-8.49 22.27-8.49 30.76 0 8.5 8.5 8.5 22.27 0 30.76l-58.53 58.54c-20.35 20.34-47.15 30.51-73.94 30.51s-53.6-10.17-73.94-30.51c-20.34-20.35-30.52-47.15-30.52-73.94 0-26.78 10.18-53.6 30.52-73.94l58.53-58.53c8.5-8.5 22.27-8.5 30.77 0 8.49 8.49 8.49 22.27 0 30.76l-58.54 58.53c-11.84 11.85-17.77 27.51-17.77 43.18 0 15.67 5.93 31.33 17.77 43.17 11.85 11.85 27.51 17.78 43.18 17.78 15.67 0 31.33-5.93 43.17-17.77l58.54-58.54zm46.1-92.68c8.47 8.48 8.47 22.24 0 30.71-8.48 8.47-22.23 8.47-30.71 0l-39.78-39.78c-8.47-8.48-8.47-22.23 0-30.71 8.48-8.47 22.23-8.47 30.71 0l39.78 39.78zm45.28 245.07-25.07 5.19c-3.24.66-6.43-1.44-7.09-4.68l-16.18-78.09a6.006 6.006 0 0 1 4.66-7.11l25.05-5.29c3.27-.65 6.45 1.44 7.11 4.69l16.21 78.2c.66 3.25-1.44 6.43-4.69 7.09zM178.82 6.26 203.39.18c3.22-.8 6.48 1.17 7.28 4.38l19.46 77.29c.8 3.23-1.16 6.5-4.39 7.31l-24.8 6.28c-3.23.8-6.5-1.16-7.31-4.38l-19.46-77.43c-.81-3.23 1.16-6.5 4.38-7.31l.27-.06zm264.17 419.63-17.86 18.43a6.03 6.03 0 0 1-8.52 0l-57.22-55.51a6.015 6.015 0 0 1-.11-8.5l17.8-18.39c2.32-2.38 6.13-2.44 8.51-.12l57.28 55.58a6.027 6.027 0 0 1 .12 8.51zm68.81-112.11-6.62 24.69c-.85 3.21-4.15 5.12-7.37 4.26l-77.08-20.62c-3.22-.86-5.12-4.16-4.27-7.38l6.64-24.72c.86-3.21 4.16-5.12 7.38-4.27l77.05 20.67c3.21.85 5.12 4.16 4.27 7.37zM.38 201.65l6.97-24.15a6.025 6.025 0 0 1 7.42-4.11l76.66 21.79c3.2.91 5.05 4.25 4.15 7.45l-6.96 24.61a6.034 6.034 0 0 1-7.42 4.17L4.38 209.55a6.035 6.035 0 0 1-4.15-7.45l.15-.45zM65.14 87.17l17.84-17.81c2.35-2.34 6.17-2.33 8.51.02l56.38 56.41c2.33 2.35 2.33 6.15 0 8.49l-18.06 18.11a6.014 6.014 0 0 1-8.5.02L64.85 95.97a6.03 6.03 0 0 1 0-8.52l.29-.28zm200.98 71.28c-8.49 8.5-22.27 8.5-30.76 0-8.5-8.49-8.5-22.26 0-30.76l59.26-59.26 1.38-1.27c20.23-19.51 46.43-29.26 72.56-29.26 26.78 0 53.58 10.18 73.93 30.53 20.35 20.35 30.53 47.16 30.53 73.94 0 26.79-10.18 53.59-30.52 73.94l-59.26 59.26c-8.5 8.49-22.27 8.49-30.77 0-8.49-8.49-8.49-22.27 0-30.76l59.27-59.27c11.84-11.84 17.77-27.5 17.77-43.17 0-15.67-5.93-31.33-17.77-43.17-11.86-11.86-27.52-17.79-43.18-17.79-15.3 0-30.55 5.59-42.22 16.76l-60.22 60.28z";
     const MODAL_ID = "tm-post-media-modal";
     const LOG_PREFIX = "[Threads Target Downloader]";
@@ -2013,11 +2304,14 @@
     const state = {
       buttonByElement: /* @__PURE__ */ new WeakMap(),
       elementByButton: /* @__PURE__ */ new WeakMap(),
+      downloadsByButton: /* @__PURE__ */ new WeakMap(),
       liveButtons: /* @__PURE__ */ new Set(),
       postCounters: /* @__PURE__ */ new Map(),
       videoUrlsByPostId: /* @__PURE__ */ new Map(),
       imageUrlsByPostId: /* @__PURE__ */ new Map(),
       structuredMediaItemsByPostId: /* @__PURE__ */ new Map(),
+      // Captions as written, from page data; bounded like the media records.
+      captionsByPostId: /* @__PURE__ */ new Map(),
       postRefetches: /* @__PURE__ */ new Map(),
       captureRouteGeneration: "",
       scannedScriptContents: /* @__PURE__ */ new WeakMap(),
@@ -2049,7 +2343,7 @@
       layoutRefreshTimer: 0,
       lastLayoutRefreshAt: 0,
       backgroundScanIntervalId: 0,
-      uiRefreshIntervalId: 0,
+      refreshDeferredWhileHidden: false,
       pendingLayoutFullRefresh: false,
       scrollPositions: /* @__PURE__ */ new WeakMap(),
       disposeSettingsUi: null,
@@ -2057,11 +2351,12 @@
       pendingShareContext: null,
       cleanLinkMenuTimer: 0,
       nativeShareCloseTimer: 0,
-      suppressNativeShareContextUntil: 0,
+      // What the open picker shows: the batch of the current page, if any.
       batchDownloadInProgress: false,
       batchResults: [],
-      batchController: null,
-      batchGeneration: 0,
+      activeBatch: null,
+      // Every batch still running, including ones left behind on other pages.
+      batches: /* @__PURE__ */ new Set(),
       listenerDisposers: [],
       observer: null,
       initObserverTimer: 0,
@@ -2072,6 +2367,7 @@
         observerCallbacks: 0,
         fullRefreshes: 0,
         pausedPeriodicRefreshes: 0,
+        hiddenDeferredRefreshes: 0,
         networkPayloadParses: 0,
         routeTransitions: 0
       }
@@ -2413,6 +2709,11 @@
             outline-offset: 2px !important;
         }
 
+        /* The dialog only holds focus while a busy control is disabled. */
+        #${MODAL_ID} .tm-modal:focus {
+            outline: none !important;
+        }
+
         #${MODAL_ID} svg {
             display: block !important;
             fill: none !important;
@@ -2536,6 +2837,15 @@
             margin: 0 !important;
             accent-color: var(--tm-accent) !important;
             cursor: pointer !important;
+        }
+
+        #${MODAL_ID} .tm-select-row:has(input:disabled) {
+            opacity: 0.45 !important;
+            cursor: default !important;
+        }
+
+        #${MODAL_ID} input[type="checkbox"]:disabled {
+            cursor: default !important;
         }
 
         #${MODAL_ID} .tm-actions {
@@ -3059,22 +3369,23 @@
       const posterUrls = [
         video.poster,
         contextElement?.tagName === "IMG" ? resolveImageUrl(contextElement) : null,
-        // In a page carousel Threads keeps each slot's poster image
-        // mounted directly underneath its blob: player.
-        findOverlappingPosterUrl(video)
+        ...findOverlappingPosterUrls(video)
       ].filter(Boolean);
       const posterMatches = structuredVideos.filter((item) => item.previewUrl && posterUrls.some((poster) => areMediaUrlsEquivalent(poster, item.previewUrl)));
       if (posterMatches.length === 1) return posterMatches[0].url;
       if (posterMatches.length > 1) return null;
       return pickViewerSlotVideoUrl(video, postContext?.postId);
     }
-    function findOverlappingPosterUrl(video) {
+    function findOverlappingPosterUrls(video) {
+      const videoRect = video.getBoundingClientRect?.();
+      if (!videoRect) return [];
       let node = video.parentElement;
-      for (let depth = 0; node && depth < 6; depth += 1, node = node.parentElement) {
-        const images = Array.from(node.querySelectorAll?.("img") || []);
-        if (images.length) return findVideoPreviewImage(video, images);
+      for (let depth = 0; node && depth < MAX_POST_CONTEXT_ANCESTORS; depth += 1, node = node.parentElement) {
+        const covering = Array.from(node.querySelectorAll?.("img") || []).filter((img) => rectsOverlap(img.getBoundingClientRect(), videoRect)).map((img) => resolveImageUrl(img)).filter(Boolean);
+        if (covering.length) return covering;
+        if (node.matches?.(`${POST_BOUNDARY_SELECTOR},dialog,[role="dialog"]`)) break;
       }
-      return null;
+      return [];
     }
     function pickViewerSlotVideoUrl(video, postId) {
       const identity = postId && postId !== "unknown" ? normalizePostIdentity(postId) : null;
@@ -3110,7 +3421,43 @@
         if (ownMatch) return ownMatch;
       }
       const links = Array.from(node.querySelectorAll?.('a[href*="/post/"]') || []);
-      return links.map((link) => parsePostInfoFromUrl(link.href)).find(Boolean) || null;
+      return links.map((link) => {
+        const info = parsePostInfoFromUrl(link.href);
+        return info && !isMediaCreditLink(link) ? info : null;
+      }).find(Boolean) || null;
+    }
+    const settledAnchorSlots = /* @__PURE__ */ new WeakSet();
+    const MEDIA_CREDIT_CACHE_MS = 1e3;
+    const mediaCreditCache = /* @__PURE__ */ new WeakMap();
+    let mediaCreditPass = 0;
+    function isMediaCreditLink(link) {
+      if (!link) return false;
+      const now = Date.now();
+      const cached = mediaCreditCache.get(link);
+      if (cached && cached.pass === mediaCreditPass && now - cached.at < MEDIA_CREDIT_CACHE_MS) {
+        return cached.value;
+      }
+      const value = measureMediaCreditLink(link);
+      mediaCreditCache.set(link, { value, pass: mediaCreditPass, at: now });
+      return value;
+    }
+    function measureMediaCreditLink(link) {
+      if (link.querySelector?.("time")) return false;
+      const linkRect = link.getBoundingClientRect?.();
+      if (!linkRect || !(linkRect.width > 0) || !(linkRect.height > 0)) return false;
+      const linkRight = linkRect.left + linkRect.width;
+      const linkBottom = linkRect.top + linkRect.height;
+      let node = link.parentElement;
+      for (let depth = 0; node && depth < 6; depth += 1, node = node.parentElement) {
+        const overlapsMedia = Array.from(node.querySelectorAll?.("video, img") || []).some((media) => {
+          if (link.contains?.(media)) return false;
+          const rect = media.getBoundingClientRect?.();
+          return Boolean(rect) && rect.width >= MIN_MEDIA_SIZE && rect.height >= MIN_MEDIA_SIZE && linkRect.left >= rect.left - 1 && linkRight <= rect.left + rect.width + 1 && linkRect.top >= rect.top - 1 && linkBottom <= rect.top + rect.height + 1;
+        });
+        if (overlapsMedia) return true;
+        if (node.matches?.(POST_BOUNDARY_SELECTOR)) break;
+      }
+      return false;
     }
     function rectCenterDistanceScore(sourceRect, candidateRect) {
       if (!candidateRect || candidateRect.width === 0 || candidateRect.height === 0) {
@@ -3143,7 +3490,7 @@
         return !linkBoundary || linkBoundary === elementBoundary;
       });
       const sourceRect = element.getBoundingClientRect();
-      const candidates = links.map((link) => ({ link, info: parsePostInfoFromUrl(link.href) })).filter((item) => item.info).map((item) => ({
+      const candidates = links.map((link) => ({ link, info: parsePostInfoFromUrl(link.href) })).filter((item) => item.info && !isMediaCreditLink(item.link)).map((item) => ({
         ...item,
         score: item.link.contains(element) ? -1 : rectCenterDistanceScore(sourceRect, item.link.getBoundingClientRect())
       })).sort((a, b) => a.score - b.score);
@@ -3246,17 +3593,37 @@
         createdAt: nearestTime || null
       };
     }
-    function nextPostSequence(postInfo) {
+    function nextPostSequence(postInfo, floor = 0) {
       const key = `${postInfo.author}_${postInfo.postId}`;
-      const next = (state.postCounters.get(key) || 0) + 1;
+      const next = Math.max(state.postCounters.get(key) || 0, floor) + 1;
       state.postCounters.delete(key);
       state.postCounters.set(key, next);
       trimMapToSize(state.postCounters, MAX_POST_COUNTERS_PER_ROUTE);
       return String(next).padStart(2, "0");
     }
+    function formatSlotSequence(position) {
+      const value = Number(position);
+      return Number.isInteger(value) && value > 0 && value < 1e3 ? String(value).padStart(2, "0") : "";
+    }
+    function getStructuredPostSlots(postInfo) {
+      const identity = postInfo?.postId && postInfo.postId !== "unknown" ? normalizePostIdentity(postInfo.postId) : null;
+      return identity ? state.structuredMediaItemsByPostId.get(identity) || [] : [];
+    }
+    function findStructuredSlotPosition(slots, item) {
+      if (!item?.url) return 0;
+      const positions = [];
+      slots.forEach((slot, index) => {
+        if (slot.type === item.type && areMediaUrlsEquivalent(slot.url, item.url)) positions.push(index + 1);
+      });
+      return positions.length === 1 ? positions[0] : 0;
+    }
+    function getDownloadSequence(item, postInfo) {
+      const slots = getStructuredPostSlots(postInfo);
+      return formatSlotSequence(item.slotPosition) || formatSlotSequence(findStructuredSlotPosition(slots, item)) || nextPostSequence(postInfo, slots.length);
+    }
     function buildFilename(item, contentType) {
       const postInfo = item.postInfo || (item.element ? findPostContext(item.element) : getCurrentDetailPostInfo() || { author: "unknown", postId: "unknown", createdAt: null });
-      const sequence = item.sequence || nextPostSequence(postInfo);
+      const sequence = item.sequence || getDownloadSequence(item, postInfo);
       return buildMediaFilename({
         type: item.type,
         url: item.url,
@@ -3282,6 +3649,9 @@
     }
     function isValidUserActivationToken(token, now = Date.now()) {
       if (!token || typeof token !== "object" || !trustedActivationTokens.has(token)) return false;
+      if (Object.hasOwn(token, "batch")) {
+        return !stopped && !token.batch.cancelled && state.batches.has(token.batch);
+      }
       if (now - token.createdAt > USER_ACTIVATION_TOKEN_MAX_AGE_MS) return false;
       return token.routeKey === getMediaRouteKey();
     }
@@ -3302,9 +3672,17 @@
       if (!postInfo?.author || !postInfo?.postId) return "";
       return `https://www.threads.com/@${postInfo.author}/post/${postInfo.postId}`;
     }
+    function getPostInfoForBlock(root, element) {
+      if (!root) return null;
+      return getOwnPostInfo(root) || findBestPostInfoInNode(root, element || root, true);
+    }
     function copyPostBlockText(root, actionBar, activationToken) {
       if (!isCopyPostTextEnabled() || !isValidUserActivationToken(activationToken)) return false;
-      const text = extractPostBlockText(root, actionBar);
+      const unlinked = getUnlinkedTimePost(root);
+      const shownText = unlinked ? String(unlinked.link.innerText || unlinked.link.textContent || "").trim() : extractPostBlockText(root, actionBar);
+      const postInfo = getPostInfoForBlock(root, actionBar);
+      const caption = postInfo?.postId ? state.captionsByPostId.get(normalizePostIdentity(postInfo.postId)) : "";
+      const text = preferAuthoredCaption(shownText, caption) || (unlinked ? String(caption || "").trim() : "");
       if (!text) {
         toast(message("postTextNotFound"));
         return false;
@@ -3313,7 +3691,7 @@
     }
     function copyPostBlockCleanLink(root, shareButton, activationToken) {
       if (!isCopyOriginalLinkEnabled() || !isValidUserActivationToken(activationToken)) return false;
-      const postInfo = root ? findBestPostInfoInNode(root, shareButton || root, true) : parsePostInfoFromUrl(location.href);
+      const postInfo = root ? getPostInfoForBlock(root, shareButton) : parsePostInfoFromUrl(location.href);
       const cleanUrl = buildCleanThreadsPostUrl(postInfo || parsePostInfoFromUrl(location.href));
       if (!cleanUrl) {
         toast(message("postLinkNotFound"));
@@ -3324,6 +3702,9 @@
     function getDownloadErrorText(error) {
       if (typeof error === "string") return error.toLowerCase();
       return [error?.error, error?.code, error?.name, error?.message, error?.details].filter(Boolean).join(" ").toLowerCase();
+    }
+    function isWithdrawnDownloadError(error) {
+      return /^(?:download_not_owned|permission_revoked)$/.test(String(error?.code || ""));
     }
     function isSecurityDownloadError(error) {
       return /(?:not[_\s-]?whitelisted|not[_\s-]?permitted|forbidden|unauthori[sz]ed|permission|security|whitelist)/i.test(getDownloadErrorText(error));
@@ -3471,7 +3852,7 @@
       }
       const safeItem = { ...item, type: validated.type, url: validated.url };
       const postInfo = safeItem.postInfo || (safeItem.contextElement || safeItem.element ? findPostContext(safeItem.contextElement || safeItem.element) : getCurrentDetailPostInfo() || { author: "unknown", postId: "unknown", postUrl: location.href, createdAt: null });
-      const sequence = nextPostSequence(postInfo);
+      const sequence = getDownloadSequence(safeItem, postInfo);
       const filename = buildFilename({ ...safeItem, postInfo, sequence });
       const timeoutMs = Math.max(1, Number(options.timeoutMs) || DOWNLOAD_TIMEOUT_MS);
       const watchdogMs = Math.max(timeoutMs, Number(options.watchdogMs) || DOWNLOAD_WATCHDOG_MS);
@@ -3590,6 +3971,10 @@
           },
           onerror: (error) => {
             if (fallbackStarted || settled) return;
+            if (isWithdrawnDownloadError(error)) {
+              finish(false);
+              return;
+            }
             if (isSecurityDownloadError(error)) {
               failWithoutFallback(error);
               return;
@@ -3777,6 +4162,11 @@
       const resolveMediaItem = options.resolveMediaItem || mediaItemFromElementWithRetry;
       const startDownload = options.downloadItemFn || downloadItem;
       const setTimer = options.setTimeoutFn || ((callback, delayMs) => window.setTimeout(callback, delayMs));
+      const downloads = getButtonDownloads(button);
+      if (element && downloads.some((download2) => download2.element === element)) {
+        toast(message("downloadAlreadyRunning"));
+        return false;
+      }
       button.dataset.tmBusy = "1";
       const item = element ? await resolveMediaItem(element) : null;
       if (stopped || !isPerMediaDownloadEnabled()) {
@@ -3790,11 +4180,29 @@
         }, 700);
         return false;
       }
-      return Promise.resolve(startDownload(item, activationToken)).finally(() => {
-        setTimer(() => {
-          button.dataset.tmBusy = "0";
-        }, 700);
-      });
+      if (downloads.some((download2) => areMediaUrlsEquivalent(download2.url, item.url))) {
+        toast(message("downloadAlreadyRunning"));
+        button.dataset.tmBusy = "0";
+        return false;
+      }
+      const download = { element, url: item.url };
+      downloads.push(download);
+      setTimer(() => {
+        button.dataset.tmBusy = "0";
+      }, 700);
+      try {
+        return await startDownload(item, activationToken);
+      } finally {
+        downloads.splice(downloads.indexOf(download), 1);
+      }
+    }
+    function getButtonDownloads(button) {
+      let downloads = state.downloadsByButton.get(button);
+      if (!downloads) {
+        downloads = [];
+        state.downloadsByButton.set(button, downloads);
+      }
+      return downloads;
     }
     function handleButtonClick(event) {
       blockEvent(event);
@@ -4268,15 +4676,13 @@
       const rect = node.getBoundingClientRect();
       if (rect.width < 260 || rect.height < 140) return Number.NEGATIVE_INFINITY;
       if (node === document.body || node === document.documentElement) return Number.NEGATIVE_INFINITY;
-      if (countShareIconsInNode(node) > 1) return Number.NEGATIVE_INFINITY;
+      if (countTopLevelPostBlocks(node) > 1) return Number.NEGATIVE_INFINITY;
       const mediaCount = node.querySelectorAll?.("img, video")?.length || 0;
       if (mediaCount === 0) return Number.NEGATIVE_INFINITY;
       let score = 0;
       if (node.hasAttribute?.("data-pressable-container")) score += 2e4;
       if (node.querySelector?.("time[datetime]")) score += 3e3;
       if (findDetailActionBar(node)) score += 2500;
-      const actionBarCache = /* @__PURE__ */ new WeakMap();
-      if (Array.from(node.querySelectorAll?.(SHARE_SVG_CANDIDATE_SELECTOR) || []).some((svg) => isShareSvg(svg, actionBarCache))) score += 1200;
       if (link && node.contains(link)) score += 1e3;
       score += Math.min(mediaCount, 12) * 120;
       score += Math.min(rect.height, 1200);
@@ -4304,8 +4710,18 @@
       });
       return candidates.sort((a, b) => b.score - a.score)[0]?.node || null;
     }
+    function countTopLevelPostBlocks(node) {
+      const blocks = collectPostContainers(node).filter((block) => block === node || node.contains?.(block));
+      if (node?.matches?.(POST_BOUNDARY_SELECTOR) && hasPostTime(node)) blocks.push(node);
+      return new Set(blocks.filter((block) => {
+        const outer = block.parentElement ? getPostContainer(block.parentElement) : null;
+        return !outer || !(outer === node || node.contains?.(outer));
+      })).size;
+    }
     function findDetailPostRoot() {
       if (!isDetailPostPage()) return null;
+      const ownBlock = findOwnPostBlock(getCurrentDetailPostInfo()?.postId);
+      if (ownBlock?.container) return ownBlock.container;
       const permalinkRoot = findDetailPostRootByPermalink();
       if (permalinkRoot) return permalinkRoot;
       const articleCandidates = Array.from(document.querySelectorAll('article,[role="article"]')).filter((node) => {
@@ -4322,14 +4738,16 @@
     }
     function findDetailActionBar(root) {
       if (!root) return null;
-      const candidates = Array.from(root.querySelectorAll("div")).map((node) => {
-        const rect = node.getBoundingClientRect();
-        const controls = Array.from(node.querySelectorAll('button,a,[role="button"]')).filter((control) => {
+      const hasThreeSizedControls = (node) => {
+        let count = 0;
+        for (const control of Array.from(node.querySelectorAll('button,a,[role="button"]') || [])) {
           const controlRect = control.getBoundingClientRect();
-          return controlRect.width >= 20 && controlRect.height >= 20;
-        });
-        return { node, rect, controls };
-      }).filter((item) => item.rect.width > 180 && item.rect.height >= 28 && item.rect.height <= 80 && item.controls.length >= 3).sort((a, b) => b.rect.top - a.rect.top);
+          if (controlRect.width >= 20 && controlRect.height >= 20) count += 1;
+          if (count >= 3) return true;
+        }
+        return false;
+      };
+      const candidates = Array.from(root.querySelectorAll("div")).map((node) => ({ node, rect: node.getBoundingClientRect() })).filter((item) => item.rect.width > 180 && item.rect.height >= 28 && item.rect.height <= 80).filter((item) => hasThreeSizedControls(item.node)).sort((a, b) => b.rect.top - a.rect.top);
       return candidates[0]?.node || null;
     }
     function isInjectedPostToolNode(node) {
@@ -4337,43 +4755,103 @@
         `.${BUTTON_CLASS},.${POST_TOOL_CLASS},.${COPY_TOOL_CLASS},.${LINK_TOOL_CLASS}`
       ));
     }
-    function getShareCompatibilityLabel(svg) {
-      const labelledControl = svg?.closest?.(
+    const ACTION_LABEL_PATTERNS = Object.freeze([
+      ["share", /^(?:分享|share|シェア(?:する)?|공유(?:하기)?)$/i],
+      ["repost", /^(?:轉發|转发|repost|再投稿|리포스트)$/i],
+      // Once the viewer has replied, the same control reads 已回覆, 已回复,
+      // Replied, 返信済み or 답글을 달았습니다.
+      ["reply", /^(?:已?回覆|已?回复|reply|replied|返信(?:済み)?|답글(?:\s*달기)?|답글을\s*달았습니다)$/i]
+    ]);
+    function getActionIconLabel(svg, container) {
+      const ownLabel = svg?.getAttribute?.("aria-label") || svg?.querySelector?.("title")?.textContent;
+      if (ownLabel) return String(ownLabel).trim();
+      const control = svg?.closest?.(
         '[role="button"][aria-label],button[aria-label],a[aria-label],[tabindex="0"][aria-label]'
       );
-      return svg?.getAttribute?.("aria-label") || svg?.querySelector?.("title")?.textContent || labelledControl?.getAttribute?.("aria-label") || "";
+      if (!control || container && !container.contains?.(control)) return "";
+      return String(control.getAttribute?.("aria-label") || "").trim();
+    }
+    function classifyActionIcon(svg, container) {
+      if (!svg || isInjectedPostToolNode(svg)) return "";
+      const label = getActionIconLabel(svg, container);
+      const labelled = label && ACTION_LABEL_PATTERNS.find(([, pattern]) => pattern.test(label));
+      if (labelled) return labelled[0];
+      if (isStableThreadsShareGlyph(svg)) return "share";
+      if (isStableThreadsRepostGlyph(svg)) return "repost";
+      if (isStableThreadsReplyGlyph(svg)) return "reply";
+      return "";
+    }
+    function hasPostTime(boundary, depth = 0) {
+      if (!boundary || depth > 8) return false;
+      return Array.from(boundary.querySelectorAll?.("time") || []).some((time) => {
+        let inner = time.closest?.(POST_BOUNDARY_SELECTOR) || null;
+        for (let hops = 0; inner && inner !== boundary && hops < MAX_POST_CONTEXT_ANCESTORS; hops += 1) {
+          if (hasPostTime(inner, depth + 1)) return false;
+          inner = inner.parentElement?.closest?.(POST_BOUNDARY_SELECTOR) || null;
+        }
+        return inner === boundary;
+      });
+    }
+    function getPostContainer(node) {
+      let boundary = node?.closest?.(POST_BOUNDARY_SELECTOR) || null;
+      for (let depth = 0; boundary && depth < MAX_POST_CONTEXT_ANCESTORS; depth += 1) {
+        if (hasPostTime(boundary)) return boundary;
+        boundary = boundary.parentElement?.closest?.(POST_BOUNDARY_SELECTOR) || null;
+      }
+      return null;
+    }
+    function getOwnPostInfo(container) {
+      return getTimeLinkedPostInfo(container) || getUnlinkedTimePost(container)?.info || null;
+    }
+    function getTimeLinkedPostInfo(container) {
+      if (!container) return null;
+      let found = null;
+      for (const time of Array.from(container.querySelectorAll?.("time") || [])) {
+        if (getPostContainer(time) !== container) continue;
+        const link = time.closest?.('a[href*="/post/"]');
+        if (!link || !container.contains?.(link)) continue;
+        const info = parsePostInfoFromUrl(link.href || link.getAttribute?.("href"));
+        if (!info?.postId) continue;
+        if (!found) {
+          found = info;
+        } else if (normalizePostIdentity(found.postId) !== normalizePostIdentity(info.postId)) {
+          return null;
+        }
+      }
+      return found;
+    }
+    function getThreadsProfileAuthor(link) {
+      try {
+        const url = new URL(link?.href || link?.getAttribute?.("href") || "", location.href);
+        if (!/^(?:www\.)?threads\.(?:com|net)$/i.test(url.hostname)) return null;
+        return url.pathname.match(/^\/@([A-Za-z0-9._]{1,30})\/?$/)?.[1]?.toLowerCase() || null;
+      } catch {
+        return null;
+      }
+    }
+    function getUnlinkedTimePost(container) {
+      if (!container) return null;
+      const ownTimes = Array.from(container.querySelectorAll?.("time") || []).filter((time) => getPostContainer(time) === container);
+      if (!ownTimes.length || ownTimes.some((time) => time.closest?.("a"))) return null;
+      const ownLinks = Array.from(container.querySelectorAll?.("a[href]") || []).filter((link) => getPostContainer(link) === container);
+      const author = ownLinks.map(getThreadsProfileAuthor).find(Boolean);
+      if (!author) return null;
+      let found = null;
+      for (const link of ownLinks) {
+        const info = parsePostInfoFromUrl(link.href || link.getAttribute?.("href"));
+        if (!info?.postId || info.author.toLowerCase() !== author) continue;
+        if (!found) {
+          found = { info, link };
+        } else if (normalizePostIdentity(found.info.postId) !== normalizePostIdentity(info.postId)) {
+          return null;
+        }
+      }
+      return found;
     }
     function isClickableActionSlot(slot) {
       if (slot?.matches?.('[role="button"],button,a,[tabindex="0"]')) return true;
       if (slot?.querySelector?.('[role="button"],button,a,[tabindex="0"]')) return true;
       return window?.getComputedStyle?.(slot)?.cursor === "pointer";
-    }
-    function getLocalPostTimeNodes(root) {
-      return [
-        ...root?.matches?.("time[datetime]") ? [root] : [],
-        ...Array.from(root?.querySelectorAll?.("time[datetime]") || [])
-      ].filter((timeNode) => {
-        const boundary = timeNode.closest?.(POST_BOUNDARY_SELECTOR);
-        return !boundary || boundary === root;
-      });
-    }
-    function findPostIdentityRootForActionBar(actionBar) {
-      let node = actionBar?.parentElement;
-      for (let depth = 0; node && depth < 16; depth += 1, node = node.parentElement) {
-        if (node === document?.body || node === document?.documentElement) return null;
-        if (node.matches?.(POST_BOUNDARY_SELECTOR)) {
-          const postInfo = findBestPostInfoInNode(node, actionBar, true);
-          const localTimeCount = getLocalPostTimeNodes(node).length;
-          if (postInfo || localTimeCount === 1) return node;
-          if (node.matches?.('article,[role="article"]') || localTimeCount > 1) return null;
-          continue;
-        }
-        const postIds = getPostIdsInNode(node);
-        const timeCount = getLocalPostTimeNodes(node).length;
-        if (postIds.size === 1 || timeCount === 1) return node;
-        if (postIds.size > 1 || timeCount > 1) return null;
-      }
-      return null;
     }
     function getSvgPathData(svg) {
       return Array.from(svg?.querySelectorAll?.("path") || []).map((path) => String(path.getAttribute?.("d") || "").trim().replace(/\s+/g, " ")).filter(Boolean);
@@ -4386,114 +4864,113 @@
         (expected, index) => typeof expected === "string" ? tokens[index] === expected : Math.abs(Number(tokens[index]) - expected) <= 1e-3
       );
     }
-    function collectCompactActionIconEntries(actionBar) {
-      const actionRect = actionBar?.getBoundingClientRect?.();
-      if (!actionRect || actionRect.height < 28 || actionRect.height > 80) return [];
-      const entriesBySlot = /* @__PURE__ */ new Map();
-      Array.from(actionBar.querySelectorAll?.("svg") || []).forEach((candidate) => {
-        if (isInjectedPostToolNode(candidate)) return;
-        const slot = findShareIconSlot(candidate, actionBar);
-        const rect = slot?.getBoundingClientRect?.();
-        if (!slot || slot.parentElement !== actionBar || isInjectedPostToolNode(slot) || !isClickableActionSlot(slot) || !isCompactIconRect(rect)) return;
-        const entry = entriesBySlot.get(slot);
-        if (entry) {
-          entry.svgs.push(candidate);
-        } else {
-          entriesBySlot.set(slot, { slot, rect, svgs: [candidate] });
-        }
-      });
-      const entries = Array.from(entriesBySlot.values());
-      if (entries.length < 4 || entries.length > 8) return [];
-      const centerYs = entries.map(({ rect }) => rect.top + rect.height / 2);
-      if (Math.max(...centerYs) - Math.min(...centerYs) > 12) return [];
-      const horizontalSteps = entries.slice(1).map(
-        (entry, index) => entry.rect.left - entries[index].rect.left
+    function glyphTokensMatchAt(tokens, expected, start2 = 0) {
+      return expected.every(
+        (value, index) => typeof value === "string" ? tokens[start2 + index] === value : Math.abs(Number(tokens[start2 + index]) - value) <= 1e-3
       );
-      const isForwardRow = horizontalSteps.every((step) => step >= 12);
-      const isReverseRow = horizontalSteps.every((step) => step <= -12);
-      return isForwardRow || isReverseRow ? entries : [];
     }
-    function collectNativeActionIconEntries(actionBar) {
-      const actionRect = actionBar?.getBoundingClientRect?.();
-      if (!actionRect) return [];
-      const postRoot = findPostIdentityRootForActionBar(actionBar);
-      if (!postRoot) return [];
-      const primaryActionBar = findDetailActionBar(postRoot);
-      if (primaryActionBar && primaryActionBar !== actionBar) {
-        const primaryRect = primaryActionBar.getBoundingClientRect?.();
-        const sameRowWrapper = Boolean(
-          primaryRect && (primaryActionBar.contains?.(actionBar) || actionBar.contains?.(primaryActionBar)) && Math.abs(
-            primaryRect.top + primaryRect.height / 2 - (actionRect.top + actionRect.height / 2)
-          ) <= 12
-        );
-        if (!sameRowWrapper) return [];
-      }
-      return collectCompactActionIconEntries(actionBar);
-    }
-    function actionBarBelongsToDetailPost(actionBar, postId) {
-      let node = actionBar?.parentElement;
-      for (let depth = 0; node && depth < 16; depth += 1, node = node.parentElement) {
-        if (node === document?.body || node === document?.documentElement) return false;
-        const postIds = getPostIdsInNode(node);
-        if (postIds.size > 1) return false;
-        if (postIds.size === 1) return postIds.has(postId);
+    function matchesThreadsGlyph(svg, prefixTokens, runTokens) {
+      const viewBox = String(svg?.getAttribute?.("viewBox") || "").trim().replace(/\s+/g, " ");
+      if (viewBox !== "0 0 24 24") return false;
+      const pathData = getSvgPathData(svg);
+      if (pathData.length !== 1) return false;
+      const tokens = pathData[0].slice(0, 240).match(/[a-zA-Z]|[-+]?(?:\d*\.\d+|\d+\.?\d*)(?:[eE][-+]?\d+)?/g) || [];
+      if (!glyphTokensMatchAt(tokens, prefixTokens)) return false;
+      for (let start2 = prefixTokens.length; start2 + runTokens.length <= tokens.length; start2 += 1) {
+        if (glyphTokensMatchAt(tokens, runTokens, start2)) return true;
       }
       return false;
     }
-    function isDetailRouteBoundShareSvg(svg) {
-      if (typeof location === "undefined") return false;
-      const detailPostInfo = getCurrentDetailPostInfo();
-      if (!detailPostInfo?.postId || !isStableThreadsShareGlyph(svg)) return false;
-      const slot = findShareIconSlot(svg, document?.body || null);
-      const actionBar = slot?.parentElement;
-      const entry = collectCompactActionIconEntries(actionBar).find((candidate) => candidate.slot === slot && candidate.svgs.includes(svg));
-      if (!entry) return false;
-      return actionBarBelongsToDetailPost(actionBar, detailPostInfo.postId);
+    function isStableThreadsReplyGlyph(svg) {
+      return matchesThreadsGlyph(svg, THREADS_REPLY_GLYPH_PREFIX_TOKENS, THREADS_REPLY_GLYPH_RUN_TOKENS) || matchesThreadsGlyph(svg, THREADS_REPLIED_GLYPH_PREFIX_TOKENS, THREADS_REPLIED_GLYPH_RUN_TOKENS);
     }
-    function isStructurallyLocatedShareSvg(svg, actionBarCache) {
-      if (!svg || isInjectedPostToolNode(svg)) return false;
-      const boundary = document?.body || null;
-      const slot = findShareIconSlot(svg, boundary);
-      const actionBar = slot?.parentElement;
-      let entries = actionBar && actionBarCache?.get(actionBar);
-      if (!entries) {
-        entries = collectNativeActionIconEntries(actionBar);
-        if (actionBar) actionBarCache?.set(actionBar, entries);
+    function isStableThreadsRepostGlyph(svg) {
+      return matchesThreadsGlyph(svg, THREADS_REPOST_GLYPH_PREFIX_TOKENS, THREADS_REPOST_GLYPH_RUN_TOKENS);
+    }
+    function resolvePostActionRow(container) {
+      const linkedPostInfo = getTimeLinkedPostInfo(container);
+      const postInfo = linkedPostInfo || getUnlinkedTimePost(container)?.info || null;
+      if (!postInfo) return null;
+      const rows = /* @__PURE__ */ new Map();
+      const unreadShareSvgs = [];
+      for (const svg of Array.from(container.querySelectorAll?.("svg") || [])) {
+        if (getPostContainer(svg) !== container) continue;
+        const kind = classifyActionIcon(svg, container);
+        if (!kind) continue;
+        const slot = findShareIconSlot(svg, container);
+        const row = slot?.parentElement;
+        if (!row || row === container || !container.contains?.(row) || isInjectedPostToolNode(slot)) continue;
+        if (!isCompactIconRect(slot.getBoundingClientRect?.()) || !isClickableActionSlot(slot)) {
+          if (kind === "share") unreadShareSvgs.push(svg);
+          continue;
+        }
+        const entry = rows.get(row) || { row, share: null, repost: null, reply: null };
+        entry[kind] = entry[kind] || slot;
+        rows.set(row, entry);
       }
-      const structuralEntry = entries.find(
-        (entry) => entry.slot === slot && entry.svgs.includes(svg)
-      );
-      return Boolean(structuralEntry && isStableThreadsShareGlyph(svg));
+      const kindCount = (entry) => Number(Boolean(entry.share)) + Number(Boolean(entry.repost)) + Number(Boolean(entry.reply));
+      const rank = (entry) => [kindCount(entry), Number(Boolean(entry.reply)), Number(Boolean(entry.share))];
+      const compare = (a, b) => {
+        const left = rank(a);
+        const right = rank(b);
+        return right[0] - left[0] || right[1] - left[1] || right[2] - left[2];
+      };
+      const ranked = Array.from(rows.values()).filter((entry) => linkedPostInfo || entry.reply || entry.share).sort(compare);
+      const best = ranked[0];
+      if (!best) return null;
+      if (ranked[1] && compare(best, ranked[1]) === 0) return null;
+      return {
+        container,
+        postInfo,
+        row: best.row,
+        share: best.share,
+        anchor: best.share || best.repost || best.reply,
+        // Final unless a share icon could not be read yet.
+        settled: Boolean(best.share) || !unreadShareSvgs.some((svg) => best.row.contains?.(svg))
+      };
     }
-    function isShareSvg(svg, actionBarCache) {
-      if (!svg || isInjectedPostToolNode(svg)) return false;
-      const label = getShareCompatibilityLabel(svg);
-      const matchesCompatibilityLabel = /分享|share/i.test(label);
-      if (isStructurallyLocatedShareSvg(svg, actionBarCache)) return true;
-      if (isDetailRouteBoundShareSvg(svg)) return true;
-      return matchesCompatibilityLabel;
+    function collectPostContainers(scope = document) {
+      const containers = /* @__PURE__ */ new Set();
+      Array.from(scope?.querySelectorAll?.("time") || []).forEach((time) => {
+        const container = getPostContainer(time);
+        if (container) containers.add(container);
+      });
+      return Array.from(containers);
     }
-    function findShareSvgInControl(control) {
-      if (!control) return null;
-      if (control.tagName?.toLowerCase?.() === "svg" && isShareSvg(control)) {
-        return control;
+    function findOwnPostBlock(postId) {
+      const wanted = normalizePostIdentity(postId);
+      if (!wanted) return null;
+      let fallback = null;
+      for (const container of collectPostContainers()) {
+        if (normalizePostIdentity(getOwnPostInfo(container)?.postId) !== wanted) continue;
+        const resolved = resolvePostActionRow(container);
+        if (resolved) return resolved;
+        fallback = fallback || { container, postInfo: getOwnPostInfo(container), row: null, share: null, anchor: null };
       }
-      const actionBarCache = /* @__PURE__ */ new WeakMap();
-      return Array.from(control.querySelectorAll?.(SHARE_SVG_CANDIDATE_SELECTOR) || []).find((svg) => isShareSvg(svg, actionBarCache)) || null;
+      return fallback;
     }
-    function findShareSvgFromEvent(event) {
-      const path = typeof event.composedPath === "function" ? event.composedPath() : [];
-      const pathSvg = path.find((node) => node?.tagName?.toLowerCase?.() === "svg" && isShareSvg(node));
-      if (pathSvg) return pathSvg;
-      const pathControl = path.find(
-        (node) => node?.matches?.('[role="button"], button, a, [tabindex="0"]')
-      );
-      const pathControlSvg = findShareSvgInControl(pathControl);
-      if (pathControlSvg) return pathControlSvg;
-      const targetControl = event.target?.closest?.(
-        'svg[aria-label], [role="button"], button, a, [tabindex="0"]'
-      );
-      return findShareSvgInControl(targetControl);
+    function findShareActionFromEvent(event) {
+      const path = typeof event?.composedPath === "function" ? event.composedPath() : [];
+      const origin = path.find((node) => node?.nodeType === 1 || typeof node?.closest === "function") || event?.target;
+      if (!origin || isInjectedPostToolNode(origin)) return null;
+      const control = origin.closest?.('[role="button"],button,a,[tabindex="0"]');
+      const ownSvg = origin.tagName?.toLowerCase?.() === "svg" ? origin : origin.closest?.("svg");
+      const svgs = [...ownSvg ? [ownSvg] : [], ...Array.from(control?.querySelectorAll?.("svg") || [])];
+      if (!svgs.some((svg) => classifyActionIcon(svg) === "share")) return null;
+      const resolved = resolvePostActionRow(getPostContainer(origin));
+      if (!resolved?.share) return null;
+      return isSameOrDescendant(origin, resolved.share) ? resolved : null;
+    }
+    function isSameOrDescendant(node, ancestor) {
+      for (let current = node, depth = 0; current && depth < 16; current = current.parentElement, depth += 1) {
+        if (current === ancestor) return true;
+      }
+      return false;
+    }
+    function isShareSvg(svg) {
+      if (classifyActionIcon(svg) !== "share") return false;
+      const resolved = resolvePostActionRow(getPostContainer(svg));
+      return Boolean(resolved?.share && isSameOrDescendant(svg, resolved.share));
     }
     function removeInjectedCleanLinkMenuItems() {
       document.querySelectorAll(`.${CLEAN_LINK_MENU_CLASS}`).forEach((item) => item.remove());
@@ -4546,15 +5023,11 @@
     }
     function rememberNativeShareContext(event) {
       if (!isCopyOriginalLinkEnabled()) return;
-      if (Date.now() < state.suppressNativeShareContextUntil) return;
       if (!isTrustedUserActivation(event)) return;
-      const shareSvg = findShareSvgFromEvent(event);
-      if (!shareSvg) return;
-      const shareButton = findShareIconSlot(shareSvg, document.body) || findClickableAncestor(shareSvg, document.body);
-      if (!shareButton) return;
-      const root = findPostBlockRootFromShareButton(shareButton) || findPostRoot(shareButton);
-      const postInfo = root ? findBestPostInfoInNode(root, shareButton, true) : parsePostInfoFromUrl(location.href);
-      const cleanUrl = buildCleanThreadsPostUrl(postInfo || parsePostInfoFromUrl(location.href));
+      const shareAction = findShareActionFromEvent(event);
+      if (!shareAction) return;
+      const shareButton = shareAction.share;
+      const cleanUrl = buildCleanThreadsPostUrl(shareAction.postInfo);
       if (!cleanUrl) return;
       const routeKey = getMediaRouteKey();
       const currentContext = state.pendingShareContext;
@@ -4587,8 +5060,11 @@
       };
       state.pendingShareContext = context;
       context.routeTimer = window.setInterval(() => {
-        if (state.pendingShareContext === context && context.routeKey !== getMediaRouteKey()) {
+        if (state.pendingShareContext !== context) return;
+        if (context.routeKey !== getMediaRouteKey()) {
           clearNativeShareContext("route_change");
+        } else if (context.menuContainer) {
+          pruneNativeShareContext();
         }
       }, 200);
       scheduleCleanLinkMenuInjection(0);
@@ -4691,14 +5167,7 @@
         state.nativeShareCloseTimer = 0;
         if (stopped || state.pendingShareContext !== context) return;
         const menuStillVisible = isVisibleMenuItem(cleanItem) || isVisibleMenuItem(findNativeCopyLinkMenuItem(context?.menuContainer));
-        const shareButton = context?.shareButton;
-        if (menuStillVisible && shareButton?.isConnected) {
-          state.suppressNativeShareContextUntil = Date.now() + 500;
-          shareButton.click();
-        }
-        if (state.pendingShareContext === context) {
-          clearNativeShareContext("menu_closed");
-        }
+        if (!menuStillVisible) clearNativeShareContext("menu_closed");
       }, 120);
     }
     function injectCleanLinkMenuItem() {
@@ -4768,6 +5237,7 @@
     function handleNativeShareContextLifecycle(event) {
       const context = state.pendingShareContext;
       if (!context) return;
+      if (context.menuContainer) return;
       if (event?.type === "keydown" && event.key === "Escape") {
         clearNativeShareContext("escape");
         return;
@@ -4814,57 +5284,6 @@
       }
       return best;
     }
-    function detailShareCandidateScore(root, item, rootPriority) {
-      const rootRect = root?.getBoundingClientRect?.();
-      const rect = item.slot.getBoundingClientRect();
-      let score = 0;
-      if (rootPriority) {
-        score -= 2e4;
-      }
-      if (rootRect && rect.top >= rootRect.top && rect.bottom <= rootRect.bottom + 120) {
-        score -= 1e4;
-      }
-      score += rect.top;
-      score += Math.abs(rect.left - 360) * 0.15;
-      score += Math.max(0, rect.top - window.innerHeight) * 10;
-      score += Math.max(0, -rect.top) * 10;
-      return score;
-    }
-    function findDetailShareButton(root) {
-      const detailPostInfo = getCurrentDetailPostInfo();
-      const searchRoots = [
-        { node: root, rootPriority: true },
-        { node: document.body, rootPriority: false }
-      ].filter((item) => item.node);
-      const seen = /* @__PURE__ */ new Set();
-      const seenSlots = /* @__PURE__ */ new Set();
-      const actionBarCache = /* @__PURE__ */ new WeakMap();
-      const candidates = [];
-      searchRoots.forEach(({ node: searchRoot, rootPriority }) => {
-        Array.from(searchRoot.querySelectorAll(SHARE_SVG_CANDIDATE_SELECTOR)).filter((svg) => {
-          if (seen.has(svg)) return false;
-          seen.add(svg);
-          return true;
-        }).filter((svg) => isShareSvg(svg, actionBarCache)).forEach((svg) => {
-          const slot = findShareIconSlot(svg, searchRoot);
-          const rect = slot?.getBoundingClientRect?.();
-          if (!slot || !rect || rect.width < 18 || rect.height < 18) return;
-          if (seenSlots.has(slot)) return;
-          seenSlots.add(slot);
-          const blockRoot = findPostBlockRootFromShareButton(slot);
-          const blockInfo = blockRoot ? findBestPostInfoInNode(blockRoot, slot, true) : null;
-          const matchesDetailPost = Boolean(
-            detailPostInfo?.postId && blockInfo?.postId === detailPostInfo.postId
-          );
-          if (blockInfo?.postId && !matchesDetailPost) return;
-          let score = detailShareCandidateScore(root, { slot }, rootPriority);
-          score += matchesDetailPost ? -5e4 : 5e4;
-          candidates.push({ svg, slot, rect, score });
-        });
-      });
-      const shareSvg = candidates.sort((a, b) => a.score - b.score)[0];
-      return shareSvg?.slot || null;
-    }
     function getPostIdsInNode(node) {
       const ids = /* @__PURE__ */ new Set();
       const links = [
@@ -4873,7 +5292,7 @@
       ];
       links.forEach((link) => {
         const info = parsePostInfoFromUrl(link.href || link.getAttribute?.("href"));
-        if (info?.postId) ids.add(info.postId);
+        if (info?.postId && !isMediaCreditLink(link)) ids.add(info.postId);
       });
       return ids;
     }
@@ -4882,7 +5301,7 @@
     }
     function hasPostBoundaryCues(node) {
       return Boolean(
-        node?.matches?.('article,[role="article"]') || countShareIconsInNode(node) > 0 || node?.querySelector?.('time[datetime], a[href^="/@"], a[href*="threads.com/@"]')
+        node?.matches?.('article,[role="article"]') || node?.querySelector?.('time[datetime], a[href^="/@"], a[href*="threads.com/@"]')
       );
     }
     function isMediaOwnedByPost(element, root, expectedPostId) {
@@ -4900,42 +5319,6 @@
         node = node.parentElement;
       }
       return node === root;
-    }
-    function countShareIconsInNode(node) {
-      const actionBarCache = /* @__PURE__ */ new WeakMap();
-      const slots = /* @__PURE__ */ new Set();
-      Array.from(node.querySelectorAll?.(SHARE_SVG_CANDIDATE_SELECTOR) || []).filter((svg) => isShareSvg(svg, actionBarCache)).forEach((svg) => slots.add(findShareIconSlot(svg, node) || svg));
-      return slots.size;
-    }
-    function findPostBlockRootFromShareButton(shareButton) {
-      const article = shareButton.closest?.('article,[role="article"]');
-      if (article && countShareIconsInNode(article) === 1) return article;
-      let pressableRoot = shareButton.parentElement;
-      for (let depth = 0; pressableRoot && depth < 16; depth += 1, pressableRoot = pressableRoot.parentElement) {
-        if (!pressableRoot.hasAttribute?.("data-pressable-container")) continue;
-        const rect = pressableRoot.getBoundingClientRect();
-        const hasPostIdentity = getPostIdsInNode(pressableRoot).size > 0 || Boolean(pressableRoot.querySelector("time[datetime]"));
-        if (rect.width >= 220 && rect.height >= 48 && rect.width <= Math.min(window.innerWidth, 1100) && countShareIconsInNode(pressableRoot) >= 1 && hasPostIdentity) {
-          return pressableRoot;
-        }
-      }
-      let node = shareButton.parentElement;
-      let best = null;
-      for (let depth = 0; node && depth < 16; depth += 1, node = node.parentElement) {
-        if (node === document.body || node === document.documentElement) break;
-        const rect = node.getBoundingClientRect();
-        if (rect.width < 220 || rect.height < 48 || rect.width > Math.min(window.innerWidth, 1100)) {
-          continue;
-        }
-        const shareCount = countShareIconsInNode(node);
-        if (shareCount > 1) break;
-        if (shareCount !== 1) continue;
-        const postIds = getPostIdsInNode(node);
-        const hasPostIdentity = postIds.size === 1 || Boolean(node.querySelector("time[datetime]"));
-        if (!hasPostIdentity) continue;
-        best = node;
-      }
-      return best;
     }
     function isCopyOriginalLinkEnabled() {
       return USER_OPTIONS.enableCopyOriginalLink !== false;
@@ -5024,7 +5407,24 @@
       cleanupTextCopyButtons();
       cleanupOriginalLinkButtons();
     }
-    function ensureCopyButtonsForBlocks() {
+    function getSettledShareSlotRoot(shareButton) {
+      if (!settledAnchorSlots.has(shareButton)) return null;
+      const linkEnabled = isCopyOriginalLinkEnabled();
+      const copyEnabled = isCopyPostTextEnabled();
+      const linkButton = linkEnabled ? state.linkButtonByShare.get(shareButton) : null;
+      const copyButton = copyEnabled ? state.copyButtonByShare.get(shareButton) : null;
+      if (linkEnabled && !linkButton || copyEnabled && !copyButton) return null;
+      const linkRoot = linkButton ? state.linkContextByButton.get(linkButton)?.root : null;
+      const copyRoot = copyButton ? state.copyContextByButton.get(copyButton)?.root : null;
+      const root = linkRoot || copyRoot;
+      if (!root || linkRoot && copyRoot && linkRoot !== copyRoot) return null;
+      if (!shareButton.isConnected || !root.isConnected || !root.contains?.(shareButton)) return null;
+      if (linkButton && (!linkButton.isConnected || linkButton.previousElementSibling !== shareButton)) return null;
+      if (copyButton && (!copyButton.isConnected || copyButton.previousElementSibling !== (linkButton || shareButton))) return null;
+      if (!isCompactIconRect(shareButton.getBoundingClientRect())) return null;
+      return root;
+    }
+    function ensureCopyButtonsForBlocks(options = {}) {
       if (!document.body) return;
       if (!isCopyPostTextEnabled()) cleanupTextCopyButtons();
       if (!isCopyOriginalLinkEnabled()) cleanupOriginalLinkButtons();
@@ -5032,20 +5432,31 @@
       const activeCopyButtons = /* @__PURE__ */ new Set();
       const activeLinkButtons = /* @__PURE__ */ new Set();
       const seenRoots = /* @__PURE__ */ new Set();
-      const seenSlots = /* @__PURE__ */ new Set();
-      const actionBarCache = /* @__PURE__ */ new WeakMap();
-      Array.from(document.querySelectorAll(SHARE_SVG_CANDIDATE_SELECTOR)).filter((svg) => isShareSvg(svg, actionBarCache)).forEach((svg) => {
-        const shareButton = findShareIconSlot(svg, document.body);
-        if (!shareButton || seenSlots.has(shareButton)) return;
-        seenSlots.add(shareButton);
-        const rect = shareButton.getBoundingClientRect();
-        if (!isCompactIconRect(rect)) return;
+      if (!options.fullScan) {
+        const settledCandidates = /* @__PURE__ */ new Set();
+        state.liveLinkButtons.forEach((button) => {
+          const shareButton = state.linkContextByButton.get(button)?.shareButton;
+          if (shareButton) settledCandidates.add(shareButton);
+        });
+        state.liveCopyButtons.forEach((button) => {
+          const shareButton = state.copyContextByButton.get(button)?.shareButton;
+          if (shareButton) settledCandidates.add(shareButton);
+        });
+        settledCandidates.forEach((shareButton) => {
+          const root = getSettledShareSlotRoot(shareButton);
+          if (!root || seenRoots.has(root)) return;
+          seenRoots.add(root);
+          const linkButton = isCopyOriginalLinkEnabled() ? state.linkButtonByShare.get(shareButton) : null;
+          const copyButton = isCopyPostTextEnabled() ? state.copyButtonByShare.get(shareButton) : null;
+          if (linkButton) activeLinkButtons.add(linkButton);
+          if (copyButton) activeCopyButtons.add(copyButton);
+        });
+      }
+      const attachTools = (shareButton, root) => {
         let copyButton = isCopyPostTextEnabled() ? state.copyButtonByShare.get(shareButton) : null;
         let linkButton = isCopyOriginalLinkEnabled() ? state.linkButtonByShare.get(shareButton) : null;
-        const cachedContext = copyButton && state.copyContextByButton.get(copyButton) || linkButton && state.linkContextByButton.get(linkButton);
-        const root = cachedContext?.root?.isConnected ? cachedContext.root : findPostBlockRootFromShareButton(shareButton);
-        if (!root || seenRoots.has(root)) return;
-        seenRoots.add(root);
+        if (copyButton && state.copyContextByButton.get(copyButton)?.root !== root) copyButton = null;
+        if (linkButton && state.linkContextByButton.get(linkButton)?.root !== root) linkButton = null;
         if (isCopyOriginalLinkEnabled()) {
           linkButton = linkButton || state.linkButtonByRoot.get(root);
           if (!linkButton || !linkButton.isConnected) {
@@ -5061,6 +5472,7 @@
           if (!copyButton || !copyButton.isConnected) {
             copyButton = createCopyToolButton(root, shareButton);
           } else {
+            state.copyButtonByRoot.set(root, copyButton);
             state.copyButtonByShare.set(shareButton, copyButton);
             state.copyContextByButton.set(copyButton, {
               root,
@@ -5078,6 +5490,15 @@
         }
         if (linkButton) activeLinkButtons.add(linkButton);
         if (copyButton) activeCopyButtons.add(copyButton);
+      };
+      collectPostContainers().forEach((container) => {
+        if (seenRoots.has(container)) return;
+        seenRoots.add(container);
+        const resolved = resolvePostActionRow(container);
+        if (!resolved?.anchor) return;
+        if (resolved.settled) settledAnchorSlots.add(resolved.anchor);
+        else settledAnchorSlots.delete(resolved.anchor);
+        attachTools(resolved.anchor, container);
       });
       state.liveCopyButtons.forEach((button) => {
         if (activeCopyButtons.has(button)) return;
@@ -5116,13 +5537,16 @@
     }
     function getDetailUiContext(routeKey) {
       const cached = state.detailUiCache;
-      if (cached?.routeKey === routeKey && cached.root?.isConnected && cached.shareButton?.isConnected && cached.actionBar?.isConnected) {
+      if (cached?.routeKey === routeKey && cached.root?.isConnected && cached.shareButton?.isConnected && // An anchor that may still move (share not readable yet) is
+      // looked up again, so the picker never pulls the tools back.
+      settledAnchorSlots.has(cached.shareButton) && cached.actionBar?.isConnected) {
         return cached;
       }
-      const candidateRoot = findDetailPostRoot();
-      const shareButton = findDetailShareButton(candidateRoot);
-      const root = shareButton && findPostBlockRootFromShareButton(shareButton) || candidateRoot;
-      const actionBar = shareButton?.parentElement || findDetailActionBar(root) || ensureDetailFallbackBar(root);
+      const ownBlock = findOwnPostBlock(getCurrentDetailPostInfo()?.postId);
+      if (ownBlock?.anchor && ownBlock.settled) settledAnchorSlots.add(ownBlock.anchor);
+      const root = ownBlock?.container || findDetailPostRoot();
+      const shareButton = ownBlock?.anchor || null;
+      const actionBar = ownBlock?.row || ensureDetailFallbackBar(root);
       const context = { routeKey, root, shareButton, actionBar };
       state.detailUiCache = context;
       return context;
@@ -5181,6 +5605,8 @@
         if (state.detailButton && state.detailButton.previousElementSibling !== downloadAnchor) {
           downloadAnchor.after(state.detailButton);
         }
+        const emptyBar = root?.querySelector?.(":scope > .tm-post-media-tool-fallback");
+        if (emptyBar && emptyBar.childElementCount === 0) emptyBar.remove();
       } else {
         if (state.detailButton && state.detailButton.parentElement !== actionBar) {
           actionBar.appendChild(state.detailButton);
@@ -5205,9 +5631,8 @@
     function collectVisibleDetailPageMedia(root, postId) {
       if (!root) return [];
       const rootRect = root.getBoundingClientRect();
-      const shareButton = findDetailShareButton(root);
-      const actionBar = findDetailActionBar(root);
-      const actionRect = (shareButton || actionBar)?.getBoundingClientRect?.();
+      const ownRow = resolvePostActionRow(root);
+      const actionRect = (ownRow?.anchor || findDetailActionBar(root))?.getBoundingClientRect?.();
       const bottomLimit = actionRect ? Math.min(rootRect.bottom + 16, actionRect.top + 8) : rootRect.bottom + 16;
       return Array.from(root.querySelectorAll("img, video")).filter(isDetailMediaElement).filter((element) => isMediaOwnedByPost(element, root, postId)).filter((element) => {
         const rect = element.getBoundingClientRect();
@@ -5219,10 +5644,29 @@
         return aRect.top - bRect.top || aRect.left - bRect.left;
       });
     }
+    function collectStructuredDetailItemsWithoutRoot() {
+      const pagePostInfo = getCurrentDetailPostInfo();
+      const postId = normalizePostIdentity(pagePostInfo?.postId);
+      if (!postId) return [];
+      const structured = state.structuredMediaItemsByPostId.get(postId) || [];
+      if (!structured.length) return [];
+      const permalinkTime = Array.from(document.querySelectorAll('a[href*="/post/"]')).filter((link) => normalizePostIdentity(parsePostInfoFromUrl(link.href)?.postId) === postId).map((link) => findPostTimeInNode(link)).find(Boolean) || null;
+      const postInfo = { ...pagePostInfo, createdAt: permalinkTime };
+      const structuredItems = structured.map((item, index) => ({
+        type: item.type,
+        element: null,
+        previewUrl: item.type === "image" ? item.url : item.previewUrl || "",
+        resolvedUrl: item.url,
+        postInfo,
+        indexHint: index
+      }));
+      return finalizeModalItems({ rawItems: [], cachedImageItems: [], cachedVideoItems: [], structuredItems });
+    }
     function collectDetailPostMediaItems() {
-      const root = findDetailPostRoot();
-      if (!root) return [];
+      if (!isDetailPostPage()) return [];
       scanInlineScriptsForVideoUrls();
+      const root = findDetailPostRoot();
+      if (!root) return collectStructuredDetailItemsWithoutRoot();
       const pagePostInfo = getCurrentDetailPostInfo();
       const postInfo = pagePostInfo ? { ...pagePostInfo, createdAt: findPostTimeInNode(root) } : null;
       const postId = normalizePostIdentity(postInfo?.postId);
@@ -5307,24 +5751,66 @@
       return [item.postInfo?.postId || "", item.type, identity, occurrence].join(":");
     }
     function cancelBatchWork() {
-      state.batchController?.abort();
-      state.batchController = null;
-      state.batchGeneration += 1;
+      state.batches.forEach((batch) => {
+        batch.cancelled = true;
+        batch.controller.abort();
+      });
+      state.batches.clear();
+      detachActiveBatch();
+    }
+    function detachActiveBatch() {
+      state.activeBatch = null;
       state.batchDownloadInProgress = false;
       state.batchResults = [];
       updateDownloadResults();
     }
-    async function downloadModalItems(downloadAll, activationToken, options = {}) {
-      if (stopped || !isBatchMediaDownloadEnabled() || !isValidUserActivationToken(activationToken)) return false;
-      if (state.batchDownloadInProgress) return false;
-      syncMediaRouteScope();
-      const sourceItems = Array.isArray(options.items) ? options.items : state.modalItems;
-      const indexedItems = sourceItems.map((item, index) => ({
+    function attachBatch(batch) {
+      state.activeBatch = batch;
+      state.batchDownloadInProgress = true;
+      state.batchResults = batch.results.slice();
+      updateDownloadResults();
+    }
+    function indexModalItems(sourceItems) {
+      return sourceItems.map((item, index) => ({
         ...item,
         taskIndex: index,
         taskOccurrence: getDownloadTaskOccurrence(item, index, sourceItems),
         key: getDownloadTaskKey(item, index, sourceItems)
       }));
+    }
+    function queueTilesIntoActiveBatch(indexes, sourceItems) {
+      const batch = state.activeBatch;
+      if (!batch || batch.cancelled || !state.batches.has(batch)) return false;
+      const wanted = new Set(indexes.map(Number));
+      const requested = indexModalItems(sourceItems).filter((item) => wanted.has(item.taskIndex));
+      if (!requested.length) return false;
+      const fresh = requested.filter((item) => !batch.scheduledKeys.has(item.key));
+      if (!fresh.length) {
+        toast(message("downloadAlreadyInBatch"));
+        return { queued: 0 };
+      }
+      fresh.forEach((item) => {
+        batch.scheduledKeys.add(item.key);
+        batch.queue.push(item);
+        batch.queuedResults.push({ key: item.key, item, status: "queued" });
+      });
+      batch.results = [...batch.results, ...batch.queuedResults.filter((result) => fresh.some((item) => item.key === result.key))];
+      if (state.activeBatch === batch) {
+        state.batchResults = batch.results.slice();
+        updateDownloadResults();
+      }
+      toast(message("downloadQueued"));
+      return { queued: fresh.length };
+    }
+    async function downloadModalItems(downloadAll, activationToken, options = {}) {
+      if (stopped || !isBatchMediaDownloadEnabled() || !isValidUserActivationToken(activationToken)) return false;
+      syncMediaRouteScope();
+      if (state.batchDownloadInProgress) {
+        const sourceForQueue = Array.isArray(options.items) ? options.items : state.modalItems;
+        return !options.retryOnly && Array.isArray(options.indexes) ? queueTilesIntoActiveBatch(options.indexes, sourceForQueue) : false;
+      }
+      const sourceItems = Array.isArray(options.items) ? options.items : state.modalItems;
+      const indexedItems = indexModalItems(sourceItems);
       const onlyIndexes = !options.retryOnly && Array.isArray(options.indexes) ? new Set(options.indexes.map(Number)) : null;
       const items = options.retryOnly ? indexedItems : onlyIndexes ? indexedItems.filter((item) => onlyIndexes.has(item.taskIndex)) : getModalDownloadItems(indexedItems, downloadAll);
       const keptResults = onlyIndexes ? state.batchResults.filter((result) => !items.some((item) => item.key === result.key)) : [];
@@ -5336,17 +5822,25 @@
         toast(message("nothingSelected"));
         return { results: previousResults, counts: summarizeDownloadResults(previousResults), completed: true };
       }
-      const generation = ++state.batchGeneration;
       const controller = new AbortController();
-      state.batchController = controller;
-      state.batchDownloadInProgress = true;
-      if (!options.retryOnly) state.batchResults = keptResults.slice();
+      const batch = {
+        controller,
+        routeKey: getMediaRouteKey(),
+        results: options.retryOnly ? state.batchResults.slice() : keptResults.slice(),
+        cancelled: false,
+        scheduledKeys: new Set((options.retryOnly ? items.filter((item) => retryKeys.has(item.key)) : items).map((item) => item.key)),
+        queue: [],
+        queuedResults: []
+      };
+      state.batches.add(batch);
+      const batchToken = Object.freeze({ batch });
+      trustedActivationTokens.add(batchToken);
+      attachBatch(batch);
       setBatchDownloadButtonsDisabled(true);
-      updateDownloadResults();
       const downloadFn = options.downloadFn || downloadItem;
       const resolveItem = options.resolveItem || mediaItemFromElementWithRetry;
       const delayFn = options.delayFn || ((delayMs) => new Promise((resolve) => window.setTimeout(resolve, delayMs)));
-      const isActive = () => !stopped && generation === state.batchGeneration && isBatchMediaDownloadEnabled() && isValidUserActivationToken(activationToken);
+      const isActive = () => !stopped && !batch.cancelled && isBatchMediaDownloadEnabled();
       try {
         toast(message("preparingDownloads", {
           count: options.retryOnly ? items.filter((item) => retryKeys.has(item.key)).length : items.length
@@ -5362,16 +5856,17 @@
             url: item.resolvedUrl,
             element: item.element,
             contextElement: item.element,
-            postInfo: item.postInfo
+            postInfo: item.postInfo,
+            ...item.slotPosition ? { slotPosition: item.slotPosition } : {}
           } : resolveItem(item.element),
           async downloadItem(resolved, item) {
+            if (controller.signal.aborted) return { ok: false };
             let completion;
             const ok = await downloadFn({
               ...resolved,
               contextElement: item.element
-            }, activationToken, {
+            }, batchToken, {
               ...options.downloadOptions,
-              signal: controller.signal,
               onOutcome(outcome) {
                 completion = outcome.completion;
               }
@@ -5379,16 +5874,21 @@
             return { ok, ...completion ? { completion } : {} };
           },
           delay: delayFn,
+          takeQueuedItems: () => batch.queue.splice(0),
           onResult(_result, results) {
             if (!isActive()) return;
-            state.batchResults = keptResults.length ? [...keptResults, ...results] : results;
+            const waiting = batch.queuedResults.filter((queued) => !results.some((result) => result.key === queued.key));
+            batch.results = [...keptResults, ...results, ...waiting];
+            if (state.activeBatch !== batch) return;
+            state.batchResults = batch.results;
             updateDownloadResults();
           }
         });
       } finally {
-        if (generation === state.batchGeneration) {
+        state.batches.delete(batch);
+        if (state.activeBatch === batch) {
+          state.activeBatch = null;
           state.batchDownloadInProgress = false;
-          state.batchController = null;
           updateDownloadResults();
         }
       }
@@ -5411,7 +5911,9 @@
       state.mediaRouteKey = nextScope.routeKey;
       if (nextScope.changed) {
         hideHoverButton();
-        cancelBatchWork();
+        detachActiveBatch();
+        const returning = Array.from(state.batches).find((batch) => batch.routeKey === nextScope.routeKey);
+        if (returning) attachBatch(returning);
         state.diagnostics.routeTransitions += 1;
         state.postCounters.clear();
         state.modalItems = [];
@@ -5454,11 +5956,12 @@
     function refreshButtons(options = {}) {
       if (!document.body) return;
       state.diagnostics.fullRefreshes += 1;
+      mediaCreditPass += 1;
       syncMediaRouteScope();
       if (options.scanNetwork !== false) {
         scanInlineScriptsForVideoUrls();
       }
-      ensureCopyButtonsForBlocks();
+      ensureCopyButtonsForBlocks({ fullScan: options.fullShareScan === true });
       ensureDetailButton();
       refreshHoverButtonLayout();
       refreshOpenPostMediaModal();
@@ -5468,6 +5971,7 @@
       if (state.scanTimer) return;
       state.scanTimer = window.setTimeout(() => {
         state.scanTimer = 0;
+        if (deferRefreshWhileHidden()) return;
         const scanNetwork = state.pendingScanNetworkRefresh;
         state.pendingScanNetworkRefresh = false;
         refreshButtons({ scanNetwork });
@@ -5481,7 +5985,7 @@
         const fullRefresh = state.pendingLayoutFullRefresh;
         state.pendingLayoutFullRefresh = false;
         if (fullRefresh) {
-          refreshButtons({ scanNetwork: false });
+          refreshButtons({ scanNetwork: false, fullShareScan: true });
         } else {
           refreshHoverButtonLayout();
         }
@@ -5569,17 +6073,22 @@
       let overflow = Array.from(state.structuredMediaItemsByPostId.values()).reduce((total, items) => total + items.length, 0) - MAX_STRUCTURED_RECORDS_PER_ROUTE;
       while (overflow > 0 && state.structuredMediaItemsByPostId.size) {
         const oldestPostId = state.structuredMediaItemsByPostId.keys().next().value;
-        const oldestItems = state.structuredMediaItemsByPostId.get(oldestPostId) || [];
-        if (oldestItems.length <= overflow) {
-          overflow -= oldestItems.length;
-          state.structuredMediaItemsByPostId.delete(oldestPostId);
-        } else {
-          state.structuredMediaItemsByPostId.set(oldestPostId, oldestItems.slice(overflow));
-          overflow = 0;
-        }
+        overflow -= (state.structuredMediaItemsByPostId.get(oldestPostId) || []).length;
+        state.structuredMediaItemsByPostId.delete(oldestPostId);
       }
     }
+    const MAX_REMEMBERED_CAPTION_LENGTH = 2e4;
+    function rememberPostCaptions(value) {
+      collectPostCaptions(value).forEach((caption, code) => {
+        const postId = normalizePostIdentity(code);
+        if (!postId || caption.length > MAX_REMEMBERED_CAPTION_LENGTH) return;
+        state.captionsByPostId.delete(postId);
+        state.captionsByPostId.set(postId, caption);
+      });
+      trimMapToSize(state.captionsByPostId, 160);
+    }
     function walkJsonForVideoUrls(value, postCode) {
+      rememberPostCaptions(value);
       const records = collectStructuredMediaUrls(value, postCode);
       rememberStructuredMediaOrder(records);
       records.forEach((record) => {
@@ -5614,7 +6123,7 @@
         if (state.scannedScriptContents.get(script) === text) return;
         state.scannedScriptContents.set(script, text);
         if (utf8ByteLength(text) > NETWORK_RESPONSE_MAX_BYTES) return;
-        if (!/video_versions|playable_url|video_url|image_versions|\.mp4|\.jpe?g|\.hei[cf]|\.png|\.webp|bytestart|byteend/i.test(text)) return;
+        if (!/video_versions|playable_url|video_url|image_versions|"caption"|\.mp4|\.jpe?g|\.hei[cf]|\.png|\.webp|bytestart|byteend/i.test(text)) return;
         extractVideoUrlsFromText(text, getMediaRouteKey());
       });
     }
@@ -5814,6 +6323,29 @@
       }
       return uninstall;
     }
+    const REFRESH_RELEVANT_SELECTOR = [
+      "svg",
+      "img",
+      "video",
+      "picture",
+      "source",
+      "script",
+      "time",
+      'a[href*="/post/"]',
+      "button",
+      '[role="button"]',
+      "article",
+      '[role="article"]',
+      "[data-pressable-container]"
+    ].join(",");
+    const REFRESH_MEDIA_ATTRIBUTE_SELECTOR = "img,video,source";
+    const PLUGIN_NODE_SELECTOR = `.${POST_TOOL_CLASS}, .${COPY_TOOL_CLASS}, .${LINK_TOOL_CLASS}, .${BUTTON_CLASS}, #${TOAST_ID}, #${MODAL_ID}`;
+    function isRefreshRelevantNode(node) {
+      if (node?.nodeType !== Node.ELEMENT_NODE) return false;
+      if (typeof node.matches !== "function") return true;
+      if (node.matches(PLUGIN_NODE_SELECTOR)) return false;
+      return node.matches(REFRESH_RELEVANT_SELECTOR) || Boolean(node.querySelector?.(REFRESH_RELEVANT_SELECTOR));
+    }
     function isInsidePluginOverlay(node) {
       const element = node?.nodeType === Node.ELEMENT_NODE ? node : node?.parentElement;
       return Boolean(element?.closest?.(`#${MODAL_ID}, #${TOAST_ID}`));
@@ -5827,18 +6359,14 @@
         state.diagnostics.observerCallbacks += 1;
         const requiresRefresh = mutations.some((mutation) => {
           if (isInsidePluginOverlay(mutation.target)) return false;
-          if (mutation.type === "attributes") return true;
+          if (mutation.type === "attributes") {
+            return mutation.target?.matches?.(REFRESH_MEDIA_ATTRIBUTE_SELECTOR) !== false;
+          }
           const changedNodes = [
             ...Array.from(mutation.addedNodes || []),
             ...Array.from(mutation.removedNodes || [])
           ];
-          return changedNodes.some((node) => {
-            const element = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
-            if (!element) return false;
-            return !element.matches?.(
-              `.${POST_TOOL_CLASS}, .${COPY_TOOL_CLASS}, .${LINK_TOOL_CLASS}, .${BUTTON_CLASS}, #${TOAST_ID}, #${MODAL_ID}`
-            );
-          });
+          return changedNodes.some(isRefreshRelevantNode);
         });
         if (requiresRefresh) scheduleRefresh();
         if (state.pendingShareContext) {
@@ -5861,11 +6389,26 @@
       const modal = document?.getElementById?.(MODAL_ID);
       return Boolean(modal && modal.dataset?.tmHidden !== "1");
     }
+    function isDocumentHidden() {
+      return document?.visibilityState === "hidden";
+    }
+    function deferRefreshWhileHidden() {
+      if (!isDocumentHidden()) return false;
+      state.refreshDeferredWhileHidden = true;
+      state.diagnostics.hiddenDeferredRefreshes += 1;
+      return true;
+    }
+    function handleVisibilityChange() {
+      if (isDocumentHidden() || !state.refreshDeferredWhileHidden) return;
+      state.refreshDeferredWhileHidden = false;
+      scheduleRefresh();
+    }
     function runPeriodicRefresh(options) {
       if (isPostMediaModalOpen()) {
         state.diagnostics.pausedPeriodicRefreshes += 1;
         return;
       }
+      if (deferRefreshWhileHidden()) return;
       refreshButtons(options);
     }
     function startBackgroundScanInterval() {
@@ -5876,13 +6419,7 @@
     }
     function initRefreshListeners() {
       bindHoverEvents();
-      if (state.uiRefreshIntervalId) {
-        window.clearInterval(state.uiRefreshIntervalId);
-      }
-      state.uiRefreshIntervalId = window.setInterval(
-        () => runPeriodicRefresh({ scanNetwork: false }),
-        5e3
-      );
+      listen(document, "visibilitychange", handleVisibilityChange);
       startBackgroundScanInterval();
     }
     const testing = Object.freeze({
@@ -5898,9 +6435,12 @@
       findDetailPostRoot,
       copyText,
       copyPostBlockCleanLink,
+      copyPostBlockText,
       createUserActivationToken,
       downloadItem,
       downloadModalItems,
+      syncMediaRouteScope,
+      getBatchResults: () => state.batchResults.slice(),
       downloadViaBlob,
       ensureCopyButtonsForBlocks,
       ensureDetailButton,
@@ -5915,7 +6455,11 @@
       resolveVideoUrl,
       findBestPostInfoInNode,
       findNativeShareMenuContainer,
-      findShareSvgFromEvent,
+      findShareActionFromEvent,
+      countTopLevelPostBlocks,
+      classifyActionIcon,
+      resolvePostActionRow,
+      getOwnPostInfo,
       getPostBlockTextBoundary,
       getRenderedPostText,
       hasOverlappingVideoControl,
@@ -5943,7 +6487,7 @@
           state.layoutRefreshTimer
         ].filter(Boolean).length,
         animationFrameCount: Number(Boolean(state.hoverMoveRaf)) + Number(Boolean(state.rafRefresh)),
-        activeIntervalCount: Number(Boolean(state.backgroundScanIntervalId)) + Number(Boolean(state.uiRefreshIntervalId)),
+        activeIntervalCount: Number(Boolean(state.backgroundScanIntervalId)),
         observerActive: Boolean(state.observer)
       }),
       getShareContextInvalidReason,
@@ -6022,9 +6566,7 @@
         state.observer?.disconnect?.();
         state.observer = null;
         window.clearInterval(state.backgroundScanIntervalId);
-        window.clearInterval(state.uiRefreshIntervalId);
         state.backgroundScanIntervalId = 0;
-        state.uiRefreshIntervalId = 0;
         window.clearTimeout(state.initObserverTimer);
         state.initObserverTimer = 0;
         state.startupTimers.splice(0).forEach((timerId) => window.clearTimeout(timerId));
@@ -6067,6 +6609,7 @@
       state.videoUrlsByPostId.clear();
       state.imageUrlsByPostId.clear();
       state.structuredMediaItemsByPostId.clear();
+      state.captionsByPostId.clear();
       state.postRefetches.clear();
       return true;
     }
@@ -6311,7 +6854,7 @@
   }
   if (!IS_NODE_RUNTIME) {
     bootstrapUserscript().then(() => {
-      console.log("[Threads Target Downloader]", "v5.4.1 loaded");
+      console.log("[Threads Target Downloader]", "v5.5.0 loaded");
     }).catch((error) => {
       console.error("[Threads Target Downloader]", "bootstrap failed", error);
     });

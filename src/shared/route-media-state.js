@@ -27,13 +27,47 @@ export function transitionMediaRouteScope(currentScope, nextRouteKey) {
     return { routeKey: nextRouteKey, changed: true };
 }
 
+// Meta signs each rendition of a video separately, so the same clip arrives
+// with different hosts, paths and qualities depending on which response or
+// player supplied it. The efg parameter is base64 JSON naming the underlying
+// video asset (xpv_asset_id), which stays the same across all of them.
+function getMetaVideoAssetId(parsed) {
+    const efg = parsed.searchParams.get('efg');
+    if (!efg || efg.length > 2048 || typeof atob !== 'function') return '';
+    try {
+        const decoded = JSON.parse(atob(efg.replace(/-/g, '+').replace(/_/g, '/')));
+        const assetId = String(decoded?.xpv_asset_id ?? '');
+        return /^\d{3,32}$/.test(assetId) ? assetId : '';
+    } catch {
+        return '';
+    }
+}
+
+const identityAliasCache = new Map();
+const IDENTITY_ALIAS_CACHE_LIMIT = 512;
+
 export function getMediaUrlIdentityAliases(url) {
+    const key = typeof url === 'string' ? url : '';
+    if (key && identityAliasCache.has(key)) return identityAliasCache.get(key);
+    const aliases = Object.freeze(computeMediaUrlIdentityAliases(url));
+    if (key) {
+        identityAliasCache.set(key, aliases);
+        if (identityAliasCache.size > IDENTITY_ALIAS_CACHE_LIMIT) {
+            identityAliasCache.delete(identityAliasCache.keys().next().value);
+        }
+    }
+    return aliases;
+}
+
+function computeMediaUrlIdentityAliases(url) {
     const validated = validateMediaUrl(url);
     if (!validated.ok) return [];
 
     try {
         const parsed = new URL(validated.url);
         const aliases = [];
+        const videoAssetId = validated.type === 'video' ? getMetaVideoAssetId(parsed) : '';
+        if (videoAssetId) aliases.push(`meta-video-asset:${videoAssetId}`);
         const cacheKey = parsed.searchParams.get('ig_cache_key');
         if (cacheKey) aliases.push(`ig:${cacheKey}`);
         const stableParams = Array.from(parsed.searchParams.entries())

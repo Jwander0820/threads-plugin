@@ -1,6 +1,6 @@
 import { isImageUrl, normalizeUrl, validateMediaUrl } from './media-policy.js';
 import { normalizePostIdentity } from './post-model.js';
-import { areMediaUrlsEquivalent, getMediaUrlIdentity } from './route-media-state.js';
+import { areMediaUrlsEquivalent, getMediaUrlIdentity, getMediaUrlIdentityAliases } from './route-media-state.js';
 
 // Parsing and selection operate only on the supplied DOM elements and post-bound records.
 function pickBestFromSrcset(srcset) {
@@ -80,46 +80,80 @@ export function rectsOverlap(a, b) {
     return smallerArea > 0 && overlapArea / smallerArea > 0.45;
 }
 
-function getModalItemIdentity(item, rectKey) {
-    const resolvedKey = getMediaUrlIdentity(item.resolvedUrl);
-    if (resolvedKey) return `${item.type}:${resolvedKey}`;
+function getModalItemIdentityKeys(item) {
+    const resolvedAliases = getMediaUrlIdentityAliases(item.resolvedUrl);
+    if (resolvedAliases.length) return resolvedAliases.map((alias) => `${item.type}:${alias}`);
 
-    const previewKey = getMediaUrlIdentity(item.previewUrl);
-    if (previewKey) return `${item.type}:${previewKey}`;
+    const previewAliases = getMediaUrlIdentityAliases(item.previewUrl);
+    if (previewAliases.length) return previewAliases.map((alias) => `${item.type}:${alias}`);
 
-    return `${item.type}:rect:${rectKey}`;
+    const rect = item.element?.getBoundingClientRect?.() || { left: item.indexHint || 0, top: item.indexHint || 0, width: 0, height: 0 };
+    const rectKey = [
+        Math.round(rect.left / 12),
+        Math.round(rect.top / 12),
+        Math.round(rect.width / 12),
+        Math.round(rect.height / 12)
+    ].join(':');
+    return [`${item.type}:rect:${rectKey}`];
 }
 
+// Every source (page data, captured responses, the DOM and the URL cache) can
+// name the same media through a different host, rendition or signature.
+// Structured slots are authoritative and stay as they are, in API order, so a
+// carousel that really repeats a photo still lists it twice. Anything only the
+// page or cache found is added after them once, and only if no listed item is
+// the same media asset. A video's poster is part of that video, never a
+// separate photo.
 function dedupeModalItems(items) {
-    const structuredSlots = [];
-    const itemByKey = new Map();
+    const candidates = items.filter((item) => item.resolvedUrl);
+    const isStructuredSlot = (item) => Number.isInteger(item.structuredSlotIndex);
+    const posterAliases = new Set(candidates
+        .filter((item) => item.type === 'video' && item.previewUrl)
+        .flatMap((item) => getMediaUrlIdentityAliases(item.previewUrl)));
+    const kept = [];
+    const keptIndexByKey = new Map();
+    const rememberKeys = (keys, index) => keys.forEach((key) => {
+        if (!keptIndexByKey.has(key)) keptIndexByKey.set(key, index);
+    });
 
-    items.forEach((item) => {
-        if (!item.resolvedUrl) return;
+    candidates.filter(isStructuredSlot).forEach((item) => {
+        rememberKeys(getModalItemIdentityKeys(item), kept.length);
+        kept.push(item);
+    });
 
-        if (Number.isInteger(item.structuredSlotIndex)) {
-            structuredSlots.push(item);
+    candidates.filter((item) => !isStructuredSlot(item)).forEach((item) => {
+        if (item.type === 'image' &&
+            getMediaUrlIdentityAliases(item.resolvedUrl).some((alias) => posterAliases.has(alias))) {
             return;
         }
-
-        const rect = item.element?.getBoundingClientRect?.() || { left: item.indexHint || 0, top: item.indexHint || 0, width: 0, height: 0 };
-        const rectKey = [
-            Math.round(rect.left / 12),
-            Math.round(rect.top / 12),
-            Math.round(rect.width / 12),
-            Math.round(rect.height / 12)
-        ].join(':');
-        const key = getModalItemIdentity(item, rectKey);
-        const existing = itemByKey.get(key);
-
-        if (!existing || (!existing.previewUrl && item.previewUrl)) {
-            itemByKey.set(key, item);
+        const keys = getModalItemIdentityKeys(item);
+        const existingIndex = keys.map((key) => keptIndexByKey.get(key)).find((index) => index !== undefined);
+        if (existingIndex === undefined) {
+            rememberKeys(keys, kept.length);
+            kept.push(item);
+            return;
+        }
+        rememberKeys(keys, existingIndex);
+        const existing = kept[existingIndex];
+        if (!existing.previewUrl && item.previewUrl) {
+            // A structured slot keeps its API position and URL; a DOM or cache
+            // duplicate may still contribute the preview it was missing.
+            kept[existingIndex] = isStructuredSlot(existing)
+                ? { ...existing, previewUrl: item.previewUrl }
+                : item;
         }
     });
 
-    return [...structuredSlots, ...itemByKey.values()].map((item, index) => {
+    // Only a structured slot knows its carousel position; downloads name files
+    // after it. Page or cache leftovers have no reliable position.
+    return kept.map((item, index) => {
         const { structuredSlotIndex, ...publicItem } = item;
-        return { ...publicItem, index: index + 1, selected: false };
+        return {
+            ...publicItem,
+            ...(isStructuredSlot(item) ? { slotPosition: structuredSlotIndex + 1 } : {}),
+            index: index + 1,
+            selected: false
+        };
     });
 }
 

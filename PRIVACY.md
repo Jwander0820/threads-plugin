@@ -1,6 +1,6 @@
 # Threads Plugin Privacy Policy
 
-Last updated: 2026-12-04
+Last updated: 2026-12-06
 
 Threads Plugin provides user-invoked Threads media downloads, post-text copying, and original-link copying (post links with tracking parameters removed) in your browser. The extension has no developer-operated backend, analytics, advertising, or tracking. This policy covers only the Threads Plugin Chrome extension; it does not cover the Tampermonkey userscript.
 
@@ -28,7 +28,7 @@ The extension does not send page content or media records to the developer or un
 
 Parsed text, links, and media records may remain in the current tab's memory while the consented runtime is active. Media records are bound to their post code, capped in number, and kept across in-site navigation; post identity checks prevent old records from being used for another post. These records are cleared when consent is revoked, the runtime stops, including after entering a sensitive route, or the tab closes, and the extension does not persist them.
 
-During downloads, chrome.storage.session temporarily stores each download ID and its owning tab, document, Threads origin and creation time, so the extension can check or cancel only its own downloads after a service-worker restart. These records contain no media URL, filename or file content and are removed during download cleanup or when the browser session ends. Batch results stay in tab memory and are cleared on route changes, batch-feature disablement or runtime shutdown.
+During downloads, chrome.storage.session temporarily stores each download ID and its owning tab, document, Threads origin and creation time, so the extension can check or cancel only its own downloads after a service-worker restart. These records contain no media URL, filename or file content and are removed during download cleanup or when the browser session ends. Batch download lists and results stay only in the tab's memory and are never written to storage; they are discarded when the tab closes, consent is revoked or the extension stops.
 
 Text or links you ask to copy are written to the operating-system clipboard and retained according to your operating system or clipboard-manager settings. Download URLs, filenames, Chrome download history, and downloaded files are retained according to Chrome and operating-system settings.
 

@@ -46,7 +46,6 @@ const MESSAGES = {
     fetchFailed: '未能取得圖片，請再試一次。',
     itemFailed: '下載失敗，可重試',
     summaryFailed: '1 個項目失敗，可重試。',
-    selectFirst: '請先選取要下載的項目。',
     decorTeases: [
       '這些只是裝飾，展示頁沒做這麼多功能啦。',
       '真的沒有彩蛋，別再點了。',
@@ -99,7 +98,6 @@ const MESSAGES = {
     fetchFailed: 'Could not fetch the image. Please try again.',
     itemFailed: 'Failed — retry available',
     summaryFailed: '1 item failed — retry available.',
-    selectFirst: 'Select the media you want to download first.',
     decorTeases: [
       "These are just for show. The demo doesn't do all that.",
       "Seriously, there's no easter egg here. Stop clicking.",
@@ -514,12 +512,17 @@ const retry = document.querySelector('#retry');
 const summary = document.querySelector('.picker-summary');
 const itemStatus = document.querySelector('#item-status');
 const selectCount = document.querySelector('#select-count');
+let pickerBusy = false;
+// 和擴充功能一樣：沒勾選任何項目時，「下載選取項目」顯示為停用。
 function syncSelection() {
   allMedia.checked = selected.checked;
   selectCount.textContent = (selected.checked ? 1 : 0) + ' / 1';
+  saveSelected.disabled = pickerBusy || !selected.checked;
 }
 selected.onchange = syncSelection;
 allMedia.onchange = () => { selected.checked = allMedia.checked; syncSelection(); };
+// 重新整理後瀏覽器可能保留勾選狀態，載入時先同步一次。
+syncSelection();
 // 和擴充功能一樣：直接點縮圖就下載這一張。
 document.querySelector('#thumb-download').onclick = previewDownload;
 function setItemStatus(text, status) {
@@ -544,6 +547,7 @@ async function getDownloadSource() {
 }
 
 async function savePickerPhoto() {
+  pickerBusy = true;
   saveSelected.disabled = saveAll.disabled = retry.disabled = true;
   setItemStatus(MESSAGES.fetchingImage);
   summary.textContent = '';
@@ -567,12 +571,13 @@ async function savePickerPhoto() {
     summary.textContent = MESSAGES.summaryFailed;
     retry.disabled = false;
   } finally {
-    saveSelected.disabled = saveAll.disabled = false;
+    pickerBusy = false;
+    saveAll.disabled = false;
+    syncSelection();
   }
 }
 saveSelected.onclick = () => {
   if (selected.checked) previewDownload();
-  else summary.textContent = MESSAGES.selectFirst;
 };
 saveAll.onclick = retry.onclick = previewDownload;
 for (const dialog of document.querySelectorAll('#demo dialog')) {

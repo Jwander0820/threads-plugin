@@ -9,7 +9,7 @@
 <body>
   <main>
     <header>
-      <p class="eyebrow">PRIVACY · 2026-12-04</p>
+      <p class="eyebrow">PRIVACY · 2026-12-06</p>
       <h1 data-i18n="privacyHeading">隱私權政策</h1>
       <p data-i18n="privacyIntro">Threads Plugin 在你的瀏覽器內提供由使用者主動操作的 Threads 媒體下載、貼文文字與原始連結（移除追蹤參數的貼文連結）複製功能。擴充功能沒有開發者後端、analytics、廣告或追蹤。本政策只適用於 Threads Plugin Chrome 擴充功能，不涵蓋 Tampermonkey 腳本版。</p>
     </header>
@@ -30,7 +30,7 @@
       <h2 data-i18n="privacyRetentionHeading">儲存與保留</h2>
       <p><code>chrome.storage.local</code> <span data-i18n="privacyRetentionP1">只保存正規化後的功能、操作行為、時間與介面語言選項、最近一次有效的 Threads 文件語系與同意狀態，不保存貼文文字、媒體 URL、瀏覽紀錄、Cookie、憑證、analytics 識別碼或下載內容。移除擴充功能時，Chrome 會清除上述本機資料，包括設定與同意狀態。</span></p>
       <p data-i18n="privacyRetentionP2">解析的文字、連結與媒體記錄可能在已同意 runtime 運作期間留在目前分頁記憶體；媒體記錄以貼文代碼綁定並有數量上限，站內換頁時會保留，貼文識別檢查避免舊記錄被當成另一貼文使用。撤銷同意、runtime 停止（包含進入敏感路徑）或關閉分頁時會清除，且擴充功能不會持久化這些記錄。</p>
-      <p data-i18n="privacyDownloadSession">下載期間，chrome.storage.session 暫存下載 ID、所屬分頁、文件、Threads 來源與建立時間，供 service worker 重啟後查詢或取消本工具建立的下載。這些記錄不包含媒體 URL、檔名或檔案內容，會在下載清理或瀏覽器工作階段結束時移除。批次結果只留在分頁記憶體，切換路由、停用批次功能或 runtime 停止時清除。</p>
+      <p data-i18n="privacyDownloadSession">下載期間，chrome.storage.session 暫存下載 ID、所屬分頁、文件、Threads 來源與建立時間，供 service worker 重啟後查詢或取消本工具建立的下載。這些記錄不包含媒體 URL、檔名或檔案內容，會在下載清理或瀏覽器工作階段結束時移除。批次下載的清單與結果只留在分頁記憶體，不會寫入任何儲存空間；關閉分頁、撤銷授權或停止外掛時一併清除。</p>
       <p data-i18n="privacyRetentionP3">你要求複製的文字或連結會寫入作業系統剪貼簿，依作業系統／剪貼簿管理器設定保留。下載 URL、檔名、Chrome 下載紀錄與下載檔案則依 Chrome 與作業系統設定保留。</p>
     </section>
     <section>

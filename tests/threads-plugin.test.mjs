@@ -14,7 +14,6 @@ const {
     downloadViaBlob,
     finalizeModalItems,
     findPostContext,
-    findShareSvgFromEvent,
     getModalDownloadItems,
     getShareContextInvalidReason,
     getVideoThumbnailLayout,
@@ -129,6 +128,67 @@ test('duplicate events on one busy media button start only one download', async 
 
     assert.deepEqual(await Promise.all([runActivation(), runActivation()]), [true, false]);
     assert.equal(downloadStarts, 1);
+});
+
+test('a slow download frees the button for other media but not for the same media', async () => {
+    const button = { dataset: { tmBusy: '0' } };
+    const photoA = { name: 'A' };
+    const posterOfA = { name: 'A poster' };
+    const photoB = { name: 'B' };
+    const urls = new Map([
+        [photoA, 'https://cdninstagram.com/media/a.jpg'],
+        [posterOfA, 'https://cdninstagram.com/media/a.jpg?stp=dst-jpg'],
+        [photoB, 'https://cdninstagram.com/media/b.jpg']
+    ]);
+    const pending = [];
+    const started = [];
+    const runActivation = (element) => {
+        const token = createUserActivationToken({
+            isTrusted: true,
+            type: 'click',
+            detail: 1
+        }, { isActive: true });
+        return activateButton(button, token, {
+            element,
+            resolveMediaItem: async (target) => ({ type: 'image', url: urls.get(target) }),
+            downloadItemFn: (item) => {
+                started.push(item.url);
+                return new Promise((resolve) => pending.push(resolve));
+            },
+            setTimeoutFn: (callback) => {
+                callback();
+                return 1;
+            }
+        });
+    };
+    const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+    const firstA = runActivation(photoA);
+    await settle();
+    assert.equal(started.length, 1);
+    assert.equal(button.dataset.tmBusy, '0', 'the button is free once the download is requested');
+
+    // The same media, whether through its own element or another element
+    // showing the same file, is refused while its download is still running.
+    assert.equal(await runActivation(photoA), false);
+    assert.equal(await runActivation(posterOfA), false);
+    assert.equal(button.dataset.tmBusy, '0');
+    assert.equal(started.length, 1);
+
+    // Other media starts at once.
+    const firstB = runActivation(photoB);
+    await settle();
+    assert.deepEqual(started, [urls.get(photoA), urls.get(photoB)]);
+
+    pending[0](true);
+    assert.equal(await firstA, true);
+    const secondA = runActivation(photoA);
+    await settle();
+    assert.equal(started.length, 3, 'a finished media can be downloaded again');
+
+    pending[1](true);
+    pending[2](true);
+    assert.deepEqual(await Promise.all([firstB, secondA]), [true, true]);
 });
 
 function createManualClock() {
@@ -461,25 +521,6 @@ test('share context expiry only bounds the wait for the share sheet', () => {
     );
 });
 
-test('share context is detected when the click lands on the outer button', () => {
-    const shareSvg = {
-        tagName: 'svg',
-        getAttribute: (name) => name === 'aria-label' ? '分享' : null,
-        querySelector: () => null
-    };
-    const outerButton = {
-        tagName: 'DIV',
-        matches: (selector) => selector.includes('[role="button"]'),
-        querySelectorAll: () => [shareSvg],
-        closest: () => outerButton
-    };
-
-    assert.equal(findShareSvgFromEvent({
-        target: outerButton,
-        composedPath: () => [outerButton]
-    }), shareSvg);
-});
-
 test('media picker includes a cached video beside resolved images', () => {
     const items = finalizeModalItems({
         rawItems: [
@@ -703,11 +744,49 @@ test('structured carousel preserves two real slots that share the same media URL
     });
 
     assert.deepEqual(
-        items.map((item) => [item.index, item.resolvedUrl]),
+        items.map((item) => [item.index, item.slotPosition, item.resolvedUrl]),
         [
-            [1, repeatedPhoto],
-            [2, repeatedPhoto]
+            [1, 1, repeatedPhoto],
+            [2, 2, repeatedPhoto]
         ]
+    );
+});
+
+test('only structured slots carry a carousel position for download names', () => {
+    const slotPhoto = 'https://cdninstagram.com/media/slot.jpg';
+    const slotVideo = 'https://cdninstagram.com/media/slot.mp4';
+    const pageOnlyPhoto = 'https://cdninstagram.com/media/page-only.jpg';
+    const element = { tagName: 'IMG' };
+
+    const items = finalizeModalItems({
+        rawItems: [
+            { type: 'image', element, previewUrl: pageOnlyPhoto, resolvedUrl: pageOnlyPhoto },
+            { type: 'image', element, previewUrl: slotPhoto, resolvedUrl: slotPhoto }
+        ],
+        cachedImageItems: [],
+        cachedVideoItems: [],
+        structuredItems: [
+            { type: 'video', previewUrl: '', resolvedUrl: slotVideo },
+            { type: 'image', previewUrl: slotPhoto, resolvedUrl: slotPhoto }
+        ]
+    });
+
+    assert.deepEqual(
+        items.map((item) => [item.index, item.slotPosition, item.resolvedUrl]),
+        [
+            [1, 1, slotVideo],
+            [2, 2, slotPhoto],
+            [3, undefined, pageOnlyPhoto]
+        ]
+    );
+    // Without structured data nothing has a known position.
+    assert.deepEqual(
+        finalizeModalItems({
+            rawItems: [{ type: 'image', element, previewUrl: pageOnlyPhoto, resolvedUrl: pageOnlyPhoto }],
+            cachedImageItems: [],
+            cachedVideoItems: []
+        }).map((item) => item.slotPosition),
+        [undefined]
     );
 });
 

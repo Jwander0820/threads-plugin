@@ -4,6 +4,7 @@ import test from 'node:test';
 import {
     areMediaUrlsEquivalent,
     buildMediaRouteKey,
+    getMediaUrlIdentity,
     mergeMediaUrlCache,
     transitionMediaRouteScope
 } from '../../src/shared/route-media-state.js';
@@ -16,6 +17,23 @@ test('Instagram numbered assets match across the actual turtle poster CDN varian
     assert.equal(areMediaUrlsEquivalent(cover, poster.replace('798488607_', '798488608_')), false);
     assert.equal(areMediaUrlsEquivalent(cover, poster.replace('instagram.ftpe8-2.fna.fbcdn.net', 'attacker.example')), false);
     assert.equal(areMediaUrlsEquivalent('https://scontent.cdninstagram.com/photo.jpg', 'https://instagram.ftpe8-2.fna.fbcdn.net/photo.jpg'), false);
+});
+
+test('renditions of one Meta video asset match across hosts, paths and signatures', () => {
+    const efg = (assetId, tag) => encodeURIComponent(btoa(JSON.stringify({
+        vencode_tag: tag, xpv_asset_id: assetId, vi_usecase_id: 10099, duration_s: 20, urlgen_source: 'www'
+    })));
+    const feed = `https://scontent-tpe1-1.cdninstagram.com/o1/v/t2/f2/m86/AQOfeedrendition.mp4?efg=${efg(1234567890123, 'xpv_progressive.INSTAGRAM.FEED.C3.720.dash_baseline_1_v1')}&_nc_ht=x&oh=1&oe=2`;
+    const player = `https://instagram.ftpe8-3.fna.fbcdn.net/o1/v/t16/f2/m69/AQOplayerrendition.mp4?efg=${efg(1234567890123, 'xpv_progressive.INSTAGRAM.CLIPS.C3.480.dash_baseline_3_v1')}&oh=9&oe=8`;
+    const other = player.replace(efg(1234567890123, 'xpv_progressive.INSTAGRAM.CLIPS.C3.480.dash_baseline_3_v1'), efg(1234567890999, 'xpv_progressive.INSTAGRAM.CLIPS.C3.480.dash_baseline_3_v1'));
+    assert.equal(areMediaUrlsEquivalent(feed, player), true);
+    assert.equal(getMediaUrlIdentity(feed), getMediaUrlIdentity(player));
+    assert.equal(areMediaUrlsEquivalent(feed, other), false);
+    // A malformed or missing efg falls back to the URL itself.
+    assert.equal(areMediaUrlsEquivalent(feed.replace(/efg=[^&]+/, 'efg=%%%'), player.replace(/efg=[^&]+/, 'efg=bm90LWpzb24')), false);
+    // Images never borrow a video asset identity.
+    const poster = `https://scontent-tpe1-1.cdninstagram.com/v/t51.2885-15/1_2_3_n.jpg?efg=${efg(1234567890123, 'image')}`;
+    assert.equal(areMediaUrlsEquivalent(poster, feed), false);
 });
 
 test('route identity ignores tracking but preserves semantic query parameters', () => {

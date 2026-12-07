@@ -15,11 +15,13 @@ const VIDEO_EXTENSIONS = new Set(['mp4', 'm4v', 'mov', 'webm']);
 export const MEDIA_URL_MAX_LENGTH = 8192;
 
 function sanitizeMediaFilenamePart(value) {
+    // Only characters Windows rejects, control characters and whitespace are replaced
+    // (one run → one "_"), matching what the download handler refuses.
+    // Underscores already in an account name or post ID are kept as they are, so
+    // "piko__0507" stays "piko__0507" instead of turning into another account's name.
     const cleaned = String(value || 'unknown')
         .replace(/^@/, '')
-        .replace(/[\\/:*?\x22<>|]+/g, '_')
-        .replace(/\s+/g, '_')
-        .replace(/_+/g, '_');
+        .replace(/[\\/:*?\x22<>|\s\x00-\x1f]+/g, '_');
     return cleaned || 'unknown';
 }
 
