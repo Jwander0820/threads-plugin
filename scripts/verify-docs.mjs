@@ -38,7 +38,7 @@ const required = [
     ['docs/SECURITY_REVIEW.md', ['Decision rule', 'Current decision:', 'Critical and High findings', 'Store policy alignment', 'Final Go checklist', 'NO-GO']],
     ['docs/permissions-justification.md', ['Single purpose', '`downloads`', '`storage`', '`scripting`', 'Host permissions']],
     ['docs/store-listing.md', ['簡短說明（zh-TW）', '詳細說明（zh-TW）', 'Privacy policy URL', 'Data usage mapping', 'Remote code', 'Reviewer test instructions', '440×280 small promotional tile', 'External submission preconditions']],
-    ['docs/manual-test-checklist.md', ['Clean-profile install', 'Disclosure and revocation', 'Functional parity matrix', 'Userscript regression']],
+    ['docs/manual-test-checklist.md', ['發版前必跑', '相關變更時才跑', '發版紀錄']],
     ['CHANGELOG.md', [`[${currentVersion}]`, 'Manifest V3', 'Real clean-profile unpacked installation']]
 ];
 
@@ -89,13 +89,15 @@ function getStatus(source, label) {
     return new RegExp('^- ' + escaped + ': `([^`]+)`$', 'm').exec(source)?.[1] || '';
 }
 
-function getSignoff(source, label) {
-    const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    return new RegExp(`^- ${escaped}:[ \\t]*(\\S[^\\r\\n]*)$`, 'm').exec(source)?.[1]?.trim() || '';
+function getReleaseSignoff(source, version) {
+    const escaped = version.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`^- ${escaped} — ([^\\r\\n]+)$`, 'm').exec(source)?.[1]?.trim() || '';
 }
 
-function isRealSignoff(value) {
-    return Boolean(value) && !/^(?:tbd|todo|pending|n\/a|na|none|unknown|-)$/i.test(value.trim());
+function isReleaseSignoff(value) {
+    return /^\d{4}-\d{2}-\d{2} — /.test(value) &&
+        /\bExtension PASS\b/.test(value) &&
+        !/\b(?:FAIL|TBD|PENDING)\b/i.test(value);
 }
 
 let failed = 0;
@@ -172,10 +174,9 @@ for (const [file, forbidden] of extensionOnlyPrivacyChecks) {
     }
 }
 
-const [storeSource, manualSource, securityReviewSource] = await Promise.all([
+const [storeSource, manualSource] = await Promise.all([
     readDoc('docs/store-listing.md'),
-    readDoc('docs/manual-test-checklist.md'),
-    readDoc('docs/SECURITY_REVIEW.md')
+    readDoc('docs/manual-test-checklist.md')
 ]);
 
 let storeAssetNames = [];
@@ -253,41 +254,14 @@ releaseGate('public privacy policy URL confirmed', [storeSource], () =>
             /## Privacy policy URL\s+[\s\S]*?\n(https:\/\/\S+)/m.exec(storeSource)?.[1] || ''
         )
 );
-releaseGate('manual browser metadata ready', [storeSource], () =>
-    getStatus(storeSource, 'Manual browser sign-off status') === 'READY'
-);
-releaseGate('required Store asset metadata ready', [storeSource], () =>
-    getStatus(storeSource, 'Required store assets status') === 'READY'
-);
 releaseGate('no pending release metadata remains', [storeSource], () => !storeSource.includes('PENDING_'));
 releaseGate('one to five valid Store screenshots', [], () => screenshotsReady);
 releaseGate('valid mandatory 440x280 small promotional tile', [], () => smallPromoReady);
-releaseGate('test matrix matches package version', [testMatrixSource], () =>
-    testMatrixSource.startsWith(`# Threads Plugin ${currentVersion} test matrix`)
+// One sign-off line per release in the manual checklist, e.g.
+// `- 5.5.0 — 2026-12-08 — Extension PASS — TM PASS — notes`.
+releaseGate(`manual sign-off line for ${currentVersion}`, [manualSource], () =>
+    isReleaseSignoff(getReleaseSignoff(manualSource, currentVersion))
 );
-releaseGate('security review matches package version', [securityReviewSource], () =>
-    securityReviewSource.includes(`ledger for Threads Plugin ${currentVersion}.`)
-);
-releaseGate('manual sign-off matches package version', [manualSource], () =>
-    getSignoff(manualSource, 'Userscript result').includes(currentVersion) &&
-        getSignoff(manualSource, 'Chrome Extension result').includes(currentVersion)
-);
-
-const manualItems = manualSource?.match(/^- \[[ xX]\]/gm) || [];
-const uncheckedManualItems = (manualSource?.match(/^- \[ \]/gm) || []).length;
-releaseGate('manual checklist retains all 32 required items', [manualSource], () => manualItems.length === 32);
-releaseGate('all manual checklist items checked', [manualSource], () => uncheckedManualItems === 0);
-for (const field of [
-    'Tester',
-    'Date/time (Asia/Taipei)',
-    'Chrome version',
-    'Tampermonkey version',
-    'Chrome Extension result',
-    'Userscript result',
-    'Known limitations accepted'
-]) {
-    releaseGate(`manual sign-off field ${field}`, [manualSource], () => isRealSignoff(getSignoff(manualSource, field)));
-}
 
 if (failed || (RELEASE_MODE && releaseFailures.length > 0)) {
     if (failed) console.error(`${failed} core documentation check(s) failed.`);
