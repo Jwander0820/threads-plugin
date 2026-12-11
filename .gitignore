@@ -9,6 +9,7 @@ Desktop.ini
 .vscode/
 .claude/
 .tmp.driveupload/
+.tmp.drivedownload/
 
 # Logs
 *.log

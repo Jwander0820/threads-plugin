@@ -71,6 +71,8 @@ export async function createThreadsRuntime({
     const POST_TOOL_CLASS = 'tm-post-media-tool-button';
     const COPY_TOOL_CLASS = 'tm-post-copy-tool-button';
     const LINK_TOOL_CLASS = 'tm-post-link-tool-button';
+    const VIEWER_TOOL_CLASS = 'tm-viewer-media-tool-button';
+    const VIEWER_DOCK_TOOL_CLASS = 'tm-viewer-dock-tool';
     const CLEAN_LINK_MENU_CLASS = 'tm-clean-link-menu-item';
     const POST_BOUNDARY_SELECTOR = 'article,[role="article"],[data-pressable-container]';
     const THREADS_SHARE_GLYPH_PREFIX_TOKENS = [
@@ -131,6 +133,8 @@ export async function createThreadsRuntime({
         pointerDragActive: false,
         hideTimer: 0,
         detailButton: null,
+        viewerPickerButton: null,
+        viewerDockTools: [],
         detailUiCache: null,
         modalReturnFocus: null,
         copyButtonByRoot: new WeakMap(),
@@ -186,7 +190,7 @@ export async function createThreadsRuntime({
         setBatchDownloadButtonsDisabled, updateDownloadResults
     } = createMediaDialog({
         document, window, state, message: (...args) => message(...args), modalId: MODAL_ID,
-        getCurrentDetailPostInfo, getMediaUrlIdentity, collectDetailPostMediaItems,
+        getCurrentDetailPostInfo: getPickerPostInfo, getMediaUrlIdentity, collectDetailPostMediaItems,
         scanInlineScriptsForVideoUrls, isBatchMediaDownloadEnabled, cleanupDetailButton,
         toast, createUserActivationToken, isModalControlIntent, downloadModalItems,
         getDownloadTaskKey
@@ -195,7 +199,7 @@ export async function createThreadsRuntime({
     const { extractPostBlockText, getPostBlockTextBoundary } = createPostTextExtractor({
         window,
         minMediaSize: MIN_MEDIA_SIZE,
-        injectedUiSelector: `.${POST_TOOL_CLASS}, .${COPY_TOOL_CLASS}, .${LINK_TOOL_CLASS}, .${BUTTON_CLASS}, #${MODAL_ID}`,
+        injectedUiSelector: `.${POST_TOOL_CLASS}, .${COPY_TOOL_CLASS}, .${LINK_TOOL_CLASS}, .${VIEWER_TOOL_CLASS}, .${BUTTON_CLASS}, #${MODAL_ID}`,
         isDownloadableMedia: isDownloadableHoverMedia,
         isInsideNestedPostBlock,
         findBestPostInfoInNode,
@@ -396,7 +400,9 @@ export async function createThreadsRuntime({
         .${POST_TOOL_CLASS}[data-tm-theme-aware="1"],
         .${COPY_TOOL_CLASS}[data-tm-theme-aware="1"],
         .${LINK_TOOL_CLASS}[data-tm-theme-aware="1"] {
-            color: var(--icon-primary, var(--text-primary, inherit)) !important;
+            /* The native reply, repost, share and save icons use Threads'
+               charcoal icon token (light rgb(66,66,66), dark rgb(204,204,204)). */
+            color: var(--barcelona-charcoal-icon, var(--icon-primary, var(--text-primary, inherit))) !important;
         }
 
         .${POST_TOOL_CLASS}[data-tm-theme-aware="1"]:hover,
@@ -425,6 +431,66 @@ export async function createThreadsRuntime({
             stroke-linecap: round !important;
             stroke-linejoin: round !important;
             transform: translateY(0.5px) !important;
+            pointer-events: none !important;
+        }
+
+        /* Built like the fullscreen viewer's close control: a transparent hit
+           area that grows slightly on hover, holding a smaller circle. Sizes,
+           edge, shadow and colors are copied from that close control, so the
+           two read as one set; the values below are its measured defaults. */
+        .${VIEWER_TOOL_CLASS} {
+            position: absolute !important;
+            z-index: 1 !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            box-sizing: border-box !important;
+            width: var(--tm-viewer-size, 48px) !important;
+            height: var(--tm-viewer-size, 48px) !important;
+            min-width: 0 !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            border: 0 !important;
+            border-radius: 50% !important;
+            color: var(--tm-viewer-fg, rgb(243, 245, 247)) !important;
+            background: transparent !important;
+            cursor: pointer !important;
+            pointer-events: auto !important;
+            line-height: 1 !important;
+            transition: transform 0.2s ease !important;
+        }
+
+        .${VIEWER_TOOL_CLASS}:hover {
+            transform: scale(1.07) !important;
+        }
+
+        .${VIEWER_TOOL_CLASS} .tm-viewer-circle {
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            box-sizing: border-box !important;
+            width: var(--tm-viewer-circle, 40px) !important;
+            height: var(--tm-viewer-circle, 40px) !important;
+            border-radius: 50% !important;
+            border: var(--tm-viewer-edge-width, 0.666667px) var(--tm-viewer-edge-style, solid) var(--tm-viewer-edge, rgba(243, 245, 247, 0.2)) !important;
+            box-shadow: var(--tm-viewer-shadow, rgba(0, 0, 0, 0.1) 0px 8px 16px 0px) !important;
+            background: var(--tm-viewer-bg, rgba(51, 54, 56, 0.7)) !important;
+            pointer-events: none !important;
+        }
+
+        .${VIEWER_TOOL_CLASS}:hover .tm-viewer-circle {
+            background: var(--tm-viewer-hover-bg, rgba(77, 77, 77, 0.85)) !important;
+        }
+
+        .${VIEWER_TOOL_CLASS} svg {
+            width: var(--tm-viewer-icon, 20px) !important;
+            height: var(--tm-viewer-icon, 20px) !important;
+            display: block !important;
+            fill: none !important;
+            stroke: currentColor !important;
+            stroke-width: 2 !important;
+            stroke-linecap: round !important;
+            stroke-linejoin: round !important;
             pointer-events: none !important;
         }
 
@@ -1666,8 +1732,8 @@ export async function createThreadsRuntime({
 
     function copyPostBlockCleanLink(root, shareButton, activationToken) {
         if (!isCopyOriginalLinkEnabled() || !isValidUserActivationToken(activationToken)) return false;
-        const postInfo = root ? getPostInfoForBlock(root, shareButton) : parsePostInfoFromUrl(location.href);
-        const cleanUrl = buildCleanThreadsPostUrl(postInfo || parsePostInfoFromUrl(location.href));
+        const postInfo = root ? getPostInfoForBlock(root, shareButton) : getPickerPostInfo();
+        const cleanUrl = buildCleanThreadsPostUrl(postInfo || getPickerPostInfo());
         if (!cleanUrl) {
             toast(message('postLinkNotFound'));
             return false;
@@ -2895,6 +2961,12 @@ export async function createThreadsRuntime({
         return Boolean(getCurrentDetailPostInfo());
     }
 
+    // The post the media picker lists: the detail page's own post, or the one
+    // named by the fullscreen viewer route (/@author/post/CODE/media).
+    function getPickerPostInfo() {
+        return getCurrentDetailPostInfo() || parseMediaViewerPostInfo(location.href);
+    }
+
     function getVisibleRectScore(element) {
         const rect = element.getBoundingClientRect();
         if (rect.width <= 0 || rect.height <= 0) return Number.MAX_SAFE_INTEGER;
@@ -3298,9 +3370,22 @@ export async function createThreadsRuntime({
         const ownSvg = origin.tagName?.toLowerCase?.() === 'svg' ? origin : origin.closest?.('svg');
         const svgs = [...(ownSvg ? [ownSvg] : []), ...Array.from(control?.querySelectorAll?.('svg') || [])];
         if (!svgs.some((svg) => classifyActionIcon(svg) === 'share')) return null;
-        const resolved = resolvePostActionRow(getPostContainer(origin));
+        const container = getPostContainer(origin);
+        if (!container) return findViewerDockShareAction(origin);
+        const resolved = resolvePostActionRow(container);
         if (!resolved?.share) return null;
         return isSameOrDescendant(origin, resolved.share) ? resolved : null;
+    }
+
+    // The share control of the video dock in the fullscreen viewer belongs to
+    // no post block; the viewer route names its post.
+    function findViewerDockShareAction(origin) {
+        const postInfo = parseMediaViewerPostInfo(globalThis.location?.href);
+        if (!postInfo) return null;
+        const layer = findMediaViewerCloseButton()?.dialog;
+        const share = layer ? findViewerDockShareSlot(layer) : null;
+        if (!share || !isSameOrDescendant(origin, share)) return null;
+        return { container: null, postInfo, row: share.parentElement, share, anchor: share, settled: true };
     }
 
     function isSameOrDescendant(node, ancestor) {
@@ -4039,6 +4124,8 @@ export async function createThreadsRuntime({
             }
             state.detailButton = null;
         }
+        removeViewerPickerButton();
+        removeViewerDockTools();
 
         state.detailRoute = '';
         state.detailUiCache = null;
@@ -4075,10 +4162,307 @@ export async function createThreadsRuntime({
         return context;
     }
 
+    function handleMediaPickerButtonClick(event) {
+        blockEvent(event);
+        if (!createUserActivationToken(event)) return;
+        // The viewer button swallows mousedown, so a click leaves it unfocused;
+        // focus it first so closing the picker returns there.
+        event.currentTarget?.focus?.({ preventScroll: true });
+        openPostMediaModal();
+        const pagePostInfo = getPickerPostInfo();
+        if (pagePostInfo && !hasStructuredPostMedia(pagePostInfo.postId)) {
+            void refetchPostMedia(pagePostInfo).then((found) => {
+                if (found && !stopped) refreshOpenPostMediaModal();
+            });
+        }
+    }
+
+    // The fullscreen viewer is a layer over the whole viewport inside a
+    // dialog. The dialog element itself may be that layer, or (in the layout
+    // with the thread column) a zero-size wrapper around it. The close control
+    // is the round button alone in the layer's top-left corner; the previous
+    // arrow on the same edge sits at mid-height.
+    function findMediaViewerCloseButton() {
+        if (!parseMediaViewerPostInfo(location.href)) return null;
+        const viewportWidth = Number(window.innerWidth) || 0;
+        const viewportHeight = Number(window.innerHeight) || 0;
+        const coversViewport = (box) => Boolean(box) &&
+            box.width >= viewportWidth * 0.6 && box.height >= viewportHeight * 0.6;
+        const dialogs = Array.from(document.querySelectorAll?.('dialog,[role="dialog"]') || []);
+        for (const dialog of dialogs) {
+            const controls = Array.from(dialog.querySelectorAll?.('button,[role="button"]') || []);
+            for (const control of controls) {
+                if (control.closest?.(`.${VIEWER_TOOL_CLASS}`)) continue;
+                const rect = control.getBoundingClientRect?.();
+                if (!rect || rect.width < 24 || rect.width > 72 || Math.abs(rect.width - rect.height) > 4) continue;
+                if (!control.querySelector?.('svg')) continue;
+                let layer = control.parentElement;
+                while (layer && layer !== dialog && !coversViewport(layer.getBoundingClientRect?.())) {
+                    layer = layer.parentElement;
+                }
+                if (!layer) continue;
+                const box = layer.getBoundingClientRect?.();
+                if (!coversViewport(box)) continue;
+                if (rect.left - box.left > 120 || rect.top - box.top > 120) continue;
+                return { dialog: layer, control };
+            }
+        }
+        return null;
+    }
+
+    // Any computed color form (rgb(), color(srgb ...), oklch(), ...) except a
+    // fully transparent one. Only ever set as a custom property value.
+    function readOpaqueColor(value) {
+        const color = String(value || '').trim();
+        if (!/^[a-z-]+\([\w\s.,%/+-]*\)$/i.test(color)) return '';
+        if (/(?:,|\/)\s*0(?:\.0+)?%?\s*\)$/.test(color)) return '';
+        return color;
+    }
+
+    // Layout size, unaffected by the hover scale Threads applies.
+    function getLayoutSize(node) {
+        const width = Number(node?.offsetWidth);
+        if (Number.isFinite(width) && width > 0) return width;
+        return Number(node?.getBoundingClientRect?.()?.width) || 0;
+    }
+
+    // Copy the close control's own look (its inner circle's size, edge,
+    // shadow and fill, and its glyph's size and color) so the picker button
+    // reads as one of the viewer's controls. Unreadable parts keep the
+    // measured defaults in the stylesheet.
+    function readViewerControlLook(control) {
+        const look = {};
+        const px = (value) => (/^\d+(?:\.\d+)?px$/.test(String(value || '').trim()) ? String(value).trim() : '');
+        let circle = null;
+        for (const node of Array.from(control.querySelectorAll?.('*') || [])) {
+            if (/^(svg|path|title|g)$/i.test(node.tagName || '')) continue;
+            if (readOpaqueColor(window.getComputedStyle?.(node)?.backgroundColor)) {
+                circle = node;
+                break;
+            }
+        }
+        if (!circle && readOpaqueColor(window.getComputedStyle?.(control)?.backgroundColor)) circle = control;
+        if (circle) {
+            const style = window.getComputedStyle?.(circle) || {};
+            look['--tm-viewer-bg'] = readOpaqueColor(style.backgroundColor);
+            const circleSize = Math.round(getLayoutSize(circle));
+            if (circleSize >= 16 && circleSize <= 72) look['--tm-viewer-circle'] = `${circleSize}px`;
+            look['--tm-viewer-edge-width'] = px(style.borderTopWidth);
+            look['--tm-viewer-edge-style'] = /^(none|solid|dashed|dotted|double)$/.test(style.borderTopStyle || '')
+                ? style.borderTopStyle : '';
+            look['--tm-viewer-edge'] = readOpaqueColor(style.borderTopColor);
+            const shadow = String(style.boxShadow || '').trim();
+            look['--tm-viewer-shadow'] = shadow === 'none' || /^[\w\s.,%/()#-]{1,200}$/.test(shadow) ? shadow : '';
+        }
+        const glyph = control.querySelector?.('svg');
+        if (glyph) {
+            look['--tm-viewer-fg'] = readOpaqueColor(window.getComputedStyle?.(glyph)?.color);
+            const iconSize = Math.round(Number(glyph.getBoundingClientRect?.()?.width) || 0);
+            const scale = getLayoutSize(control) > 0
+                ? (Number(control.getBoundingClientRect?.()?.width) || 0) / getLayoutSize(control) : 1;
+            const layoutIcon = scale > 0 ? Math.round(iconSize / scale) : iconSize;
+            if (layoutIcon >= 12 && layoutIcon <= 32) look['--tm-viewer-icon'] = `${layoutIcon}px`;
+        }
+        return look;
+    }
+
+    function removeViewerPickerButton() {
+        state.viewerPickerButton?.remove?.();
+        state.viewerPickerButton = null;
+    }
+
+    // The video player's own dock in the viewer (like, reply, repost, share,
+    // save). It belongs to no post block, having no time of its own, which
+    // tells it apart from the posts in the thread column of the same dialog.
+    function findViewerDockShareSlot(layer) {
+        for (const svg of Array.from(layer?.querySelectorAll?.('svg') || [])) {
+            if (classifyActionIcon(svg, layer) !== 'share' || getPostContainer(svg)) continue;
+            const slot = findShareIconSlot(svg, layer);
+            const row = slot?.parentElement;
+            if (!row || row === layer || !layer.contains?.(row) || isInjectedPostToolNode(slot)) continue;
+            if (!isCompactIconRect(slot.getBoundingClientRect?.())) continue;
+            const kinds = new Set(Array.from(row.querySelectorAll?.('svg') || [])
+                .map((icon) => classifyActionIcon(icon, row)));
+            if (!kinds.has('reply') && !kinds.has('repost')) continue;
+            return slot;
+        }
+        return null;
+    }
+
+    function removeViewerDockTools() {
+        state.viewerDockTools.forEach((button) => button.remove());
+        state.viewerDockTools = [];
+    }
+
+    // The caption of the viewer's post: the page data's own text, else the
+    // text of that post's block in the thread column.
+    function copyViewerPostText(activationToken) {
+        if (!isCopyPostTextEnabled() || !isValidUserActivationToken(activationToken)) return false;
+        const postId = normalizePostIdentity(parseMediaViewerPostInfo(location.href)?.postId);
+        if (!postId) return false;
+        const block = findOwnPostBlock(postId);
+        if (block?.container) return copyPostBlockText(block.container, block.row, activationToken);
+        const caption = String(state.captionsByPostId.get(postId) || '').trim();
+        if (!caption) {
+            toast(message('postTextNotFound'));
+            return false;
+        }
+        return copyText(caption, activationToken, 'postTextCopied');
+    }
+
+    function createViewerDockTool(kind) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = { link: LINK_TOOL_CLASS, copy: COPY_TOOL_CLASS, picker: POST_TOOL_CLASS }[kind];
+        button.classList.add(VIEWER_DOCK_TOOL_CLASS);
+        button.dataset.tmDockTool = kind;
+        button.setAttribute('data-tm-theme-aware', '1');
+        const label = message({ link: 'copyCleanLink', copy: 'copyPostText', picker: 'openMediaDownloader' }[kind]);
+        button.title = label;
+        button.setAttribute('aria-label', label);
+        button.innerHTML = {
+            link: `
+                <svg aria-hidden="true" viewBox="0 0 512 509.84" preserveAspectRatio="xMidYMid meet">
+                    <path fill="currentColor" stroke="none" fill-rule="nonzero" d="${CLEAN_LINK_ICON_PATH}"></path>
+                </svg>
+            `,
+            copy: `
+                <svg aria-hidden="true" viewBox="0 0 24 24">
+                    <rect x="4" y="3" width="16" height="18" rx="2"></rect>
+                    <path d="M8 8h8M8 12h8M8 16h8"></path>
+                </svg>
+            `,
+            picker: `
+                <svg aria-hidden="true" viewBox="0 0 24 24">
+                    <path d="M12 4v12M8 12l4 4 4-4M4 20h16" />
+                </svg>
+            `
+        }[kind];
+        if (kind === 'picker') {
+            button.addEventListener('click', handleMediaPickerButtonClick, true);
+        } else {
+            button.addEventListener('click', (event) => {
+                blockEvent(event);
+                const activationToken = createUserActivationToken(event);
+                if (!activationToken) return;
+                if (kind === 'copy') {
+                    copyViewerPostText(activationToken);
+                } else if (isCopyOriginalLinkEnabled()) {
+                    copyPostBlockCleanLink(null, null, activationToken);
+                }
+            }, true);
+        }
+        return button;
+    }
+
+    // The same tools as a post's own row, after share in the video dock, so
+    // they fade in and out with it.
+    function ensureViewerDockTools(layer) {
+        const slot = layer ? findViewerDockShareSlot(layer) : null;
+        const wanted = [
+            isCopyOriginalLinkEnabled() && 'link',
+            isCopyPostTextEnabled() && 'copy',
+            isBatchMediaDownloadEnabled() && 'picker'
+        ].filter(Boolean);
+        if (!slot || !wanted.length) {
+            removeViewerDockTools();
+            return [];
+        }
+        const byKind = new Map(state.viewerDockTools.map((button) => [button.dataset.tmDockTool, button]));
+        const tools = wanted.map((kind) => byKind.get(kind) || createViewerDockTool(kind));
+        state.viewerDockTools.forEach((button) => {
+            if (!tools.includes(button)) button.remove();
+        });
+        let anchor = slot;
+        for (const button of tools) {
+            if (button.previousElementSibling !== anchor || button.parentElement !== slot.parentElement) anchor.after(button);
+            anchor = button;
+        }
+        state.viewerDockTools = tools;
+        return tools;
+    }
+
+    function ensureViewerPickerButton() {
+        const viewer = isBatchMediaDownloadEnabled() ? findMediaViewerCloseButton() : null;
+        if (!viewer) {
+            removeViewerPickerButton();
+            return null;
+        }
+        const { dialog, control } = viewer;
+
+        let button = state.viewerPickerButton;
+        if (!button) {
+            button = document.createElement('button');
+            button.type = 'button';
+            button.className = VIEWER_TOOL_CLASS;
+            button.title = message('openMediaDownloader');
+            button.setAttribute('aria-label', message('openMediaDownloader'));
+            button.innerHTML = `
+                <span class="tm-viewer-circle" aria-hidden="true">
+                    <svg aria-hidden="true" viewBox="0 0 24 24">
+                        <path d="M12 4v12M8 12l4 4 4-4M4 20h16" />
+                    </svg>
+                </span>
+            `;
+            button.addEventListener('click', handleMediaPickerButtonClick, true);
+            button.addEventListener('mousedown', stopButtonEvent, true);
+            button.addEventListener('pointerdown', stopButtonEvent, true);
+            state.viewerPickerButton = button;
+        }
+
+        // Join the close control's own positioned layer (Threads pins it with
+        // position: fixed, while the dialog itself scrolls), right after the
+        // control, so the Tab order reaches it next.
+        let host = control.parentElement;
+        while (host && host !== dialog && window.getComputedStyle?.(host)?.position === 'static') {
+            host = host.parentElement;
+        }
+        if (!host || !dialog.contains(host)) {
+            removeViewerPickerButton();
+            return null;
+        }
+        let branch = control;
+        while (branch.parentElement && branch.parentElement !== host) branch = branch.parentElement;
+        if (button.previousElementSibling !== branch || button.parentElement !== host) branch.after(button);
+
+        // Measure from the close control's center and layout size, so its own
+        // hover scale never shifts or resizes the picker button.
+        const closeRect = control.getBoundingClientRect();
+        const size = Math.round(getLayoutSize(control));
+        const gap = 12;
+        const centerX = closeRect.left + closeRect.width / 2;
+        const centerY = closeRect.top + closeRect.height / 2;
+        let left = centerX - size / 2;
+        let top = centerY + size / 2 + gap;
+        if (window.getComputedStyle?.(host)?.position !== 'static') {
+            const box = host.getBoundingClientRect();
+            left += (Number(host.scrollLeft) || 0) - box.left - (Number(host.clientLeft) || 0);
+            top += (Number(host.scrollTop) || 0) - box.top - (Number(host.clientTop) || 0);
+            button.style.removeProperty('position');
+        } else {
+            button.style.setProperty('position', 'fixed', 'important');
+        }
+        button.style.left = `${Math.round(left)}px`;
+        button.style.top = `${Math.round(top)}px`;
+        button.style.setProperty('--tm-viewer-size', `${size}px`);
+        // While the pointer is on close, its fill is the lighter hover one;
+        // keep the look read before.
+        let hovered = false;
+        try { hovered = Boolean(control.matches?.(':hover')); } catch { hovered = false; }
+        if (hovered && button.dataset.tmViewerLook === '1') return button;
+        button.dataset.tmViewerLook = hovered ? '0' : '1';
+        for (const [name, value] of Object.entries(readViewerControlLook(control))) {
+            if (value) button.style.setProperty(name, value);
+            else button.style.removeProperty(name);
+        }
+        return button;
+    }
+
     function ensureDetailButton() {
         if (!document.body) return;
 
-        if (!isDetailPostPage()) {
+        const viewerInfo = isDetailPostPage() ? null : parseMediaViewerPostInfo(location.href);
+        if (!isDetailPostPage() && !viewerInfo) {
             cleanupDetailButton();
             state.detailRoute = '';
             return;
@@ -4088,6 +4472,15 @@ export async function createThreadsRuntime({
         if (state.detailRoute && state.detailRoute !== routeKey) {
             cleanupDetailButton();
         }
+
+        if (viewerInfo) {
+            ensureViewerPickerButton();
+            ensureViewerDockTools(findMediaViewerCloseButton()?.dialog);
+            state.detailRoute = routeKey;
+            return;
+        }
+        removeViewerPickerButton();
+        removeViewerDockTools();
 
         const { root, shareButton, actionBar } = getDetailUiContext(routeKey);
         if (!actionBar) return;
@@ -4104,17 +4497,7 @@ export async function createThreadsRuntime({
                     <path d="M12 4v12M8 12l4 4 4-4M4 20h16" />
                 </svg>
             `;
-            button.addEventListener('click', (event) => {
-                blockEvent(event);
-                if (!createUserActivationToken(event)) return;
-                openPostMediaModal();
-                const pagePostInfo = getCurrentDetailPostInfo();
-                if (pagePostInfo && !hasStructuredPostMedia(pagePostInfo.postId)) {
-                    void refetchPostMedia(pagePostInfo).then((found) => {
-                        if (found && !stopped) refreshOpenPostMediaModal();
-                    });
-                }
-            }, true);
+            button.addEventListener('click', handleMediaPickerButtonClick, true);
             state.detailButton = button;
         } else if (!isBatchMediaDownloadEnabled()) {
             cleanupDetailButton();
@@ -4197,12 +4580,16 @@ export async function createThreadsRuntime({
 
     // Page data names the post's own slots in order, so the picker can still
     // list them when the post's block cannot be told apart on the page.
-    function collectStructuredDetailItemsWithoutRoot() {
-        const pagePostInfo = getCurrentDetailPostInfo();
+    // The viewer shows one slide at a time, so its DOM cannot list the whole
+    // post. It takes the post's structured media, or else the URLs already
+    // resolved for that post, without reading any page block.
+    function collectStructuredDetailItemsWithoutRoot(pagePostInfo = getCurrentDetailPostInfo(), { includeCached = false } = {}) {
         const postId = normalizePostIdentity(pagePostInfo?.postId);
         if (!postId) return [];
         const structured = state.structuredMediaItemsByPostId.get(postId) || [];
-        if (!structured.length) return [];
+        const cachedImages = includeCached ? (state.imageUrlsByPostId.get(postId) || []) : [];
+        const cachedVideos = includeCached ? (state.videoUrlsByPostId.get(postId) || []) : [];
+        if (!structured.length && !cachedImages.length && !cachedVideos.length) return [];
         const permalinkTime = Array.from(document.querySelectorAll('a[href*="/post/"]'))
             .filter((link) => normalizePostIdentity(parsePostInfoFromUrl(link.href)?.postId) === postId)
             .map((link) => findPostTimeInNode(link))
@@ -4216,11 +4603,23 @@ export async function createThreadsRuntime({
             postInfo,
             indexHint: index
         }));
-        return finalizeModalItems({ rawItems: [], cachedImageItems: [], cachedVideoItems: [], structuredItems });
+        const cachedImageItems = cachedImages.slice().reverse().map((url, index) => ({
+            type: 'image', element: null, previewUrl: url, resolvedUrl: url, postInfo, indexHint: index
+        }));
+        const cachedVideoItems = cachedVideos.slice().reverse().map((url, index) => ({
+            type: 'video', element: null, previewUrl: '', resolvedUrl: url, postInfo,
+            indexHint: cachedImageItems.length + index
+        }));
+        return finalizeModalItems({ rawItems: [], cachedImageItems, cachedVideoItems, structuredItems });
     }
 
     function collectDetailPostMediaItems() {
-        if (!isDetailPostPage()) return [];
+        if (!isDetailPostPage()) {
+            const viewerInfo = parseMediaViewerPostInfo(location.href);
+            if (!viewerInfo) return [];
+            scanInlineScriptsForVideoUrls();
+            return collectStructuredDetailItemsWithoutRoot(viewerInfo, { includeCached: true });
+        }
         scanInlineScriptsForVideoUrls();
         const root = findDetailPostRoot();
         if (!root) return collectStructuredDetailItemsWithoutRoot();
@@ -5030,7 +5429,7 @@ export async function createThreadsRuntime({
         'article', '[role="article"]', '[data-pressable-container]'
     ].join(',');
     const REFRESH_MEDIA_ATTRIBUTE_SELECTOR = 'img,video,source';
-    const PLUGIN_NODE_SELECTOR = `.${POST_TOOL_CLASS}, .${COPY_TOOL_CLASS}, .${LINK_TOOL_CLASS}, .${BUTTON_CLASS}, #${TOAST_ID}, #${MODAL_ID}`;
+    const PLUGIN_NODE_SELECTOR = `.${POST_TOOL_CLASS}, .${COPY_TOOL_CLASS}, .${LINK_TOOL_CLASS}, .${VIEWER_TOOL_CLASS}, .${BUTTON_CLASS}, #${TOAST_ID}, #${MODAL_ID}`;
 
     function isRefreshRelevantNode(node) {
         if (node?.nodeType !== Node.ELEMENT_NODE) return false;
@@ -5163,6 +5562,10 @@ export async function createThreadsRuntime({
             downloadViaBlob,
             ensureCopyButtonsForBlocks,
             ensureDetailButton,
+            findMediaViewerCloseButton,
+            getViewerPickerButton: () => state.viewerPickerButton,
+            getViewerDockTools: () => state.viewerDockTools.slice(),
+            getPickerPostInfo,
             ensureHoverButton,
             showHoverButton,
             refreshHoverButtonLayout,

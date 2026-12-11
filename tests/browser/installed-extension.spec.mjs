@@ -485,12 +485,12 @@ test('page language, saved language override, and live theme changes reach exten
     await acceptDisclosure(page, MIXED_PATH);
     const tool = page.locator('.tm-post-media-tool-button');
     await expect(tool).toHaveAttribute('aria-label', 'Open Threads Plugin');
-    await expect(tool).toHaveCSS('color', 'rgb(18, 18, 18)');
+    await expect(tool).toHaveCSS('color', 'rgb(66, 66, 66)');
     await page.locator('#switch-language').click();
     await expect(tool).toHaveAttribute('aria-label', '開啟 Threads Plugin');
     await page.locator('#switch-theme').click();
     for (const selector of ['.tm-post-media-tool-button', '.tm-post-copy-tool-button', '.tm-post-link-tool-button']) {
-        await expect(page.locator(selector)).toHaveCSS('color', 'rgb(245, 245, 245)');
+        await expect(page.locator(selector)).toHaveCSS('color', 'rgb(204, 204, 204)');
     }
     await tool.click();
     await expect(page.locator('#tm-post-media-modal-title')).toHaveText('Threads Plugin');
@@ -505,7 +505,7 @@ test('page language, saved language override, and live theme changes reach exten
     await expect(page.locator(`${modalSelector} [data-action="retry-failed"]`)).toHaveText('Retry Failed Items');
     await page.keyboard.press('Escape');
     await page.locator('#switch-theme').click();
-    await expect(tool).toHaveCSS('color', 'rgb(18, 18, 18)');
+    await expect(tool).toHaveCSS('color', 'rgb(66, 66, 66)');
 });
 
 test('revoking consent in the real options page removes active UI and stays disabled across SPA and reload', async ({ page, optionsPage, extensionWorker }) => {

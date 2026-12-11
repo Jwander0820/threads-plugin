@@ -38,18 +38,18 @@ function renderFixture(source, reverse) {
     }).join('');
     return `<!doctype html><html lang="en"><meta charset="utf-8"><title>Theme regression</title>
         <style>
-            :root { --icon-primary: rgb(0,0,0); background: white; color: #e4e6eb; }
-            :root.dark { --icon-primary: rgb(243,245,247); background: #101010; }
+            :root { --icon-primary: rgb(0,0,0); --barcelona-charcoal-icon: rgb(66,66,66); background: white; color: #e4e6eb; }
+            :root.dark { --icon-primary: rgb(243,245,247); --barcelona-charcoal-icon: rgb(204,204,204); background: #101010; }
             body { font: 16px system-ui; padding: 32px; }
             #controls { display: flex; gap: 12px; margin: 24px 0; }
-            #result { color: var(--icon-primary); white-space: pre-wrap; }
+            #result { color: var(--barcelona-charcoal-icon); white-space: pre-wrap; }
         </style>
         <style>${reverse ? legacy : css}</style><style>${reverse ? css : legacy}</style>
         <button id="theme">Switch theme</button><div id="controls">${buttons}</div><pre id="result"></pre>
         <script>
             function check() {
                 const expected = document.documentElement.classList.contains('dark')
-                    ? 'rgb(243, 245, 247)' : 'rgb(0, 0, 0)';
+                    ? 'rgb(204, 204, 204)' : 'rgb(66, 66, 66)';
                 const results = [...document.querySelectorAll('#controls button')].map(button => {
                     const shape = button.querySelector('path, rect');
                     const style = getComputedStyle(shape);

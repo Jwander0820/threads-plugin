@@ -269,8 +269,8 @@ const mixedPayload = {
 export function fixtureHtml(pathname) {
     const initialMarkup = ({ [MUSIC_PATH]: music, [JAPANESE_PATH]: japanese, [REPLY_PATH]: reply, [NEXT_PATH]: next, [EMPTY_PATH]: empty, [UNRESOLVED_PATH]: unresolved, [GHOST_PATH]: ghost, [FRIEND_PATH]: friend, [FEED_PATH]: feed, [QUOTE_PATH]: quote, [CAPTION_PATH]: captionPost, [SHARE_PATH]: sharePost, [ACTIVITY_PATH]: activity })[pathname] || mixed;
     return `<!doctype html><html lang="${pathname === JAPANESE_PATH ? 'ja' : 'en'}" data-theme="light"><head><meta charset="utf-8"><title>Offline Threads regression fixture</title><style>
-html { --icon-primary: rgb(18, 18, 18); --text-primary: rgb(18, 18, 18); background: #fff; color: #121212; }
-html[data-theme="dark"] { --icon-primary: rgb(245, 245, 245); --text-primary: rgb(245, 245, 245); background: #101010; color: #f5f5f5; }
+html { --icon-primary: rgb(18, 18, 18); --text-primary: rgb(18, 18, 18); --barcelona-charcoal-icon: rgb(66, 66, 66); background: #fff; color: #121212; }
+html[data-theme="dark"] { --icon-primary: rgb(245, 245, 245); --text-primary: rgb(245, 245, 245); --barcelona-charcoal-icon: rgb(204, 204, 204); background: #101010; color: #f5f5f5; }
 body { margin: 0; font: 16px/1.5 system-ui; }
 nav { margin: 12px; display: flex; gap: 8px; flex-wrap: wrap; }
 main { width: 680px; margin: 24px auto; }
