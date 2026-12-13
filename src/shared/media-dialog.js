@@ -27,6 +27,17 @@ export function detectPageTheme(document, window) {
     return window?.matchMedia?.('(prefers-color-scheme: dark)')?.matches ? 'dark' : 'light';
 }
 
+// The open button shows the media itself: a video opens its playable file, and
+// only falls back to its poster while no file URL is known.
+export function getModalItemOpenUrl(item) {
+    if (item?.type === 'video') {
+        const video = validateMediaUrl(item.resolvedUrl, 'video');
+        if (video.ok) return video.url;
+    }
+    const image = validateMediaUrl(item?.previewUrl || item?.resolvedUrl, 'image');
+    return image.ok ? image.url : '';
+}
+
 // UI and keyboard behavior live here; discovery and task execution stay injected.
 export function createMediaDialog({
     document, window, state, message, modalId: MODAL_ID,
@@ -134,8 +145,8 @@ export function createMediaDialog({
 
             const previewButton = event.target?.closest?.('button.tm-open');
             if (previewButton && modal.contains(previewButton)) {
-                const item = state.modalItems[Number(previewButton.dataset.index)];
-                if (item?.previewUrl) window.open(item.previewUrl, '_blank', 'noopener,noreferrer');
+                const openUrl = getModalItemOpenUrl(state.modalItems[Number(previewButton.dataset.index)]);
+                if (openUrl) window.open(openUrl, '_blank', 'noopener,noreferrer');
             }
         }, true);
 

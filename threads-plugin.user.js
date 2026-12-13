@@ -3,7 +3,7 @@
 // @name:zh-TW   Threads Plugin
 // @name:en      Threads Plugin
 // @namespace    https://github.com/Jwander0820
-// @version      5.5.1
+// @version      5.5.2
 // @description  Download images and videos from Threads posts, select media in batches, copy post text, and copy links with tracking parameters removed.
 // @description:zh-TW 為 Threads 貼文提供圖片與影片下載、批次資源選擇、貼文文字複製，以及去除追蹤碼的連結複製功能。
 // @description:en Download images and videos from Threads posts, select media in batches, copy post text, and copy links with tracking parameters removed.
@@ -1212,6 +1212,14 @@
     if (classes?.contains?.("__fb-light-mode") || classes?.contains?.("light") || root?.dataset?.theme === "light") return "light";
     return window?.matchMedia?.("(prefers-color-scheme: dark)")?.matches ? "dark" : "light";
   }
+  function getModalItemOpenUrl(item) {
+    if (item?.type === "video") {
+      const video = validateMediaUrl(item.resolvedUrl, "video");
+      if (video.ok) return video.url;
+    }
+    const image = validateMediaUrl(item?.previewUrl || item?.resolvedUrl, "image");
+    return image.ok ? image.url : "";
+  }
   function createMediaDialog({
     document,
     window,
@@ -1312,8 +1320,8 @@
         }
         const previewButton = event.target?.closest?.("button.tm-open");
         if (previewButton && modal.contains(previewButton)) {
-          const item = state.modalItems[Number(previewButton.dataset.index)];
-          if (item?.previewUrl) window.open(item.previewUrl, "_blank", "noopener,noreferrer");
+          const openUrl = getModalItemOpenUrl(state.modalItems[Number(previewButton.dataset.index)]);
+          if (openUrl) window.open(openUrl, "_blank", "noopener,noreferrer");
         }
       }, true);
       modal.addEventListener("change", (event) => {
@@ -7213,7 +7221,7 @@
   }
   if (!IS_NODE_RUNTIME) {
     bootstrapUserscript().then(() => {
-      console.log("[Threads Target Downloader]", "v5.5.1 loaded");
+      console.log("[Threads Target Downloader]", "v5.5.2 loaded");
     }).catch((error) => {
       console.error("[Threads Target Downloader]", "bootstrap failed", error);
     });
